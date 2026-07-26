@@ -3,11 +3,62 @@ using AssetFlow.Api.Exceptions;
 using AssetFlow.Api.Services.Implementations;
 using AssetFlow.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services
+    .AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var errors = context.ModelState
+                .Where(entry =>
+                    entry.Value?.Errors.Count > 0
+                )
+                .ToDictionary(
+                    entry => entry.Key,
+                    entry => entry.Value!.Errors
+                        .Select(error =>
+                            string.IsNullOrWhiteSpace(
+                                error.ErrorMessage
+                            )
+                                ? "Giá trị không hợp lệ."
+                                : error.ErrorMessage
+                        )
+                        .ToArray()
+                );
 
+            var problemDetails =
+                new ValidationProblemDetails(errors)
+                {
+                    Status =
+                        StatusCodes.Status400BadRequest,
+
+                    Title =
+                        "Dữ liệu không hợp lệ",
+
+                    Detail =
+                        "Vui lòng kiểm tra lại các trường dữ liệu.",
+
+                    Instance =
+                        context.HttpContext.Request.Path
+                };
+
+            // Frontend hiện đọc thuộc tính message.
+            problemDetails.Extensions["message"] =
+                "Dữ liệu gửi lên không hợp lệ.";
+
+            // Dùng để đối chiếu với log Backend.
+            problemDetails.Extensions["traceId"] =
+                context.HttpContext.TraceIdentifier;
+
+            return new BadRequestObjectResult(
+                problemDetails
+            );
+        };
+    });
 // Chuẩn hóa dữ liệu lỗi HTTP theo Problem Details.
 builder.Services.AddProblemDetails();
 
