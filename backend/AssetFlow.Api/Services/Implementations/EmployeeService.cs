@@ -78,6 +78,127 @@ public class EmployeeService : IEmployeeService
             .ToListAsync();
     }
 
+    public async Task<PagedEmployeeResponseDto> GetPagedAsync(
+        string? keyword,
+        string? department,
+        bool? isActive,
+        int pageNumber,
+        int pageSize
+    )
+    {
+        var query = _dbContext.Employees
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var normalizedKeyword = keyword.Trim();
+
+            query = query.Where(employee =>
+                employee.EmployeeCode.Contains(normalizedKeyword) ||
+                employee.FullName.Contains(normalizedKeyword) ||
+                (
+                    employee.Email != null &&
+                    employee.Email.Contains(normalizedKeyword)
+                ) ||
+                (
+                    employee.PhoneNumber != null &&
+                    employee.PhoneNumber.Contains(normalizedKeyword)
+                ) ||
+                (
+                    employee.Department != null &&
+                    employee.Department.Contains(normalizedKeyword)
+                ) ||
+                (
+                    employee.Position != null &&
+                    employee.Position.Contains(normalizedKeyword)
+                )
+            );
+        }
+
+        if (!string.IsNullOrWhiteSpace(department))
+        {
+            var normalizedDepartment = department.Trim();
+
+            query = query.Where(employee =>
+                employee.Department != null &&
+                employee.Department.Contains(normalizedDepartment)
+            );
+        }
+
+        if (isActive.HasValue)
+        {
+            query = query.Where(employee =>
+                employee.IsActive == isActive.Value
+            );
+        }
+
+        var totalItems = await query.CountAsync();
+
+        var totalPages = totalItems == 0
+            ? 0
+            : (int)Math.Ceiling(
+                totalItems / (double)pageSize
+            );
+
+        if (totalPages > 0 && pageNumber > totalPages)
+        {
+            pageNumber = totalPages;
+        }
+
+        var items = await query
+            .OrderByDescending(employee => employee.CreatedAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(employee => new EmployeeResponseDto
+            {
+                Id = employee.Id,
+                EmployeeCode = employee.EmployeeCode,
+                FullName = employee.FullName,
+                Email = employee.Email,
+                PhoneNumber = employee.PhoneNumber,
+                Department = employee.Department,
+                Position = employee.Position,
+                IsActive = employee.IsActive,
+                CreatedAt = employee.CreatedAt,
+                UpdatedAt = employee.UpdatedAt
+            })
+            .ToListAsync();
+
+        var totalEmployees = await _dbContext.Employees
+            .AsNoTracking()
+            .CountAsync();
+
+        var activeCount = await _dbContext.Employees
+            .AsNoTracking()
+            .CountAsync(employee => employee.IsActive);
+
+        var inactiveCount = totalEmployees - activeCount;
+
+        var departmentCount = await _dbContext.Employees
+            .AsNoTracking()
+            .Where(employee =>
+                employee.Department != null &&
+                employee.Department != ""
+            )
+            .Select(employee => employee.Department)
+            .Distinct()
+            .CountAsync();
+
+        return new PagedEmployeeResponseDto
+        {
+            Items = items,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            TotalItems = totalItems,
+            TotalPages = totalPages,
+            TotalEmployees = totalEmployees,
+            ActiveCount = activeCount,
+            InactiveCount = inactiveCount,
+            DepartmentCount = departmentCount
+        };
+    }
+
     public async Task<EmployeeResponseDto?> GetByIdAsync(int id)
     {
         return await _dbContext.Employees

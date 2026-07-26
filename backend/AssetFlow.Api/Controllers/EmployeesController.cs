@@ -33,6 +33,22 @@ public class EmployeesController : ControllerBase
         return Ok(employees);
     }
 
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedEmployeeResponseDto>> GetPaged(
+        [FromQuery] EmployeePaginationQueryDto query
+    )
+    {
+        var result = await _employeeService.GetPagedAsync(
+            query.Keyword,
+            query.Department,
+            query.IsActive,
+            query.PageNumber,
+            query.PageSize
+        );
+
+        return Ok(result);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult> GetById(int id)
     {
