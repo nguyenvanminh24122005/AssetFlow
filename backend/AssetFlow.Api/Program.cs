@@ -4,7 +4,7 @@ using AssetFlow.Api.Services.Implementations;
 using AssetFlow.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
-
+using AssetFlow.Api.Middleware;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
@@ -117,6 +117,10 @@ var app = builder.Build();
 
 // Đặt sớm trong pipeline để bắt các lỗi phát sinh
 // từ những middleware và endpoint phía sau.
+// Ghi lại phương thức, đường dẫn, trạng thái và thời gian xử lý request.
+app.UseMiddleware<RequestLoggingMiddleware>();
+
+// Bắt và chuẩn hóa các exception ngoài dự kiến.
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
