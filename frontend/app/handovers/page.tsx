@@ -2,6 +2,8 @@
 
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Clock3,
   Plus,
@@ -12,16 +14,17 @@ import {
 import {
   useCallback,
   useEffect,
-  useMemo,
   useState,
 } from "react";
 import { apiGet } from "@/lib/api";
 import CreateHandoverModal from "@/components/handovers/CreateHandoverModal";
 import HandoverDetailModal from "@/components/handovers/HandoverDetailModal";
 import type {
-  AssetHandover,
   HandoverStatusFilter,
+  PagedAssetHandoverResponse,
 } from "@/types/handovers";
+
+const PAGE_SIZE = 10;
 
 const statusLabels: Record<string, string> = {
   Draft: "Phiếu nháp",
@@ -39,6 +42,20 @@ const statusClasses: Record<string, string> = {
   Cancelled: "bg-slate-200 text-slate-600",
 };
 
+const initialPageData: PagedAssetHandoverResponse = {
+  items: [],
+  pageNumber: 1,
+  pageSize: PAGE_SIZE,
+  totalItems: 0,
+  totalPages: 0,
+  totalHandovers: 0,
+  draftCount: 0,
+  activeCount: 0,
+  returnedCount: 0,
+  hasPreviousPage: false,
+  hasNextPage: false,
+};
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("vi-VN", {
     day: "2-digit",
@@ -48,95 +65,147 @@ function formatDate(value: string) {
 }
 
 export default function HandoversPage() {
-  const [handovers, setHandovers] =
-    useState<AssetHandover[]>([]);
+  const [pageData, setPageData] =
+    useState<PagedAssetHandoverResponse>(
+      initialPageData
+    );
 
-  const [keyword, setKeyword] = useState("");
+  const [keyword, setKeyword] =
+    useState("");
 
-  const [selectedStatus, setSelectedStatus] =
-    useState<HandoverStatusFilter>("all");
-  const [createModalOpen, setCreateModalOpen] =
-    useState(false);
+  const [
+    debouncedKeyword,
+    setDebouncedKeyword,
+  ] = useState("");
+
+  const [
+    selectedStatus,
+    setSelectedStatus,
+  ] = useState<HandoverStatusFilter>(
+    "all"
+  );
+
+  const [pageNumber, setPageNumber] =
+    useState(1);
+
+  const [
+    createModalOpen,
+    setCreateModalOpen,
+  ] = useState(false);
+
   const [
     selectedHandoverId,
     setSelectedHandoverId,
   ] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  const loadHandovers = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const [loading, setLoading] =
+    useState(true);
 
-    try {
-      const data = await apiGet<AssetHandover[]>(
-        "/api/asset-handovers"
-      );
+  const [error, setError] =
+    useState("");
 
-      setHandovers(data);
-    } catch (error: unknown) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải danh sách phiếu bàn giao."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  useEffect(() => {
+    const timeoutId = window.setTimeout(
+      () => {
+        setDebouncedKeyword(
+          keyword.trim()
+        );
+        setPageNumber(1);
+      },
+      400
+    );
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [keyword]);
+
+  const loadHandovers = useCallback(
+    async (
+      requestedPage = pageNumber
+    ) => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const parameters =
+          new URLSearchParams({
+            pageNumber:
+              requestedPage.toString(),
+            pageSize:
+              PAGE_SIZE.toString(),
+          });
+
+        if (debouncedKeyword) {
+          parameters.set(
+            "keyword",
+            debouncedKeyword
+          );
+        }
+
+        if (selectedStatus !== "all") {
+          parameters.set(
+            "status",
+            selectedStatus
+          );
+        }
+
+        const data =
+          await apiGet<PagedAssetHandoverResponse>(
+            `/api/asset-handovers/paged?${parameters.toString()}`
+          );
+
+        setPageData(data);
+
+        if (
+          data.pageNumber !== pageNumber
+        ) {
+          setPageNumber(
+            data.pageNumber || 1
+          );
+        }
+      } catch (error: unknown) {
+        setError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải danh sách phiếu bàn giao."
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [
+      debouncedKeyword,
+      pageNumber,
+      selectedStatus,
+    ]
+  );
 
   useEffect(() => {
     void loadHandovers();
   }, [loadHandovers]);
 
-  const statistics = useMemo(() => {
-    return {
-      total: handovers.length,
+  const firstDisplayedItem =
+    pageData.totalItems === 0
+      ? 0
+      : (
+          pageData.pageNumber - 1
+        ) *
+          pageData.pageSize +
+        1;
 
-      draft: handovers.filter(
-        (handover) => handover.status === "Draft"
-      ).length,
+  const lastDisplayedItem = Math.min(
+    pageData.pageNumber *
+      pageData.pageSize,
+    pageData.totalItems
+  );
 
-      active: handovers.filter(
-        (handover) =>
-          handover.status === "Completed" ||
-          handover.status === "PartiallyReturned"
-      ).length,
-
-      returned: handovers.filter(
-        (handover) => handover.status === "Returned"
-      ).length,
-    };
-  }, [handovers]);
-
-  const filteredHandovers = useMemo(() => {
-    const normalizedKeyword = keyword
-      .trim()
-      .toLowerCase();
-
-    return handovers.filter((handover) => {
-      const matchesKeyword =
-        normalizedKeyword.length === 0 ||
-        handover.handoverCode
-          .toLowerCase()
-          .includes(normalizedKeyword) ||
-        handover.employeeCode
-          .toLowerCase()
-          .includes(normalizedKeyword) ||
-        handover.employeeName
-          .toLowerCase()
-          .includes(normalizedKeyword) ||
-        handover.department
-          ?.toLowerCase()
-          .includes(normalizedKeyword);
-
-      const matchesStatus =
-        selectedStatus === "all" ||
-        handover.status === selectedStatus;
-
-      return Boolean(matchesKeyword && matchesStatus);
-    });
-  }, [handovers, keyword, selectedStatus]);
+  function clearFilters() {
+    setKeyword("");
+    setDebouncedKeyword("");
+    setSelectedStatus("all");
+    setPageNumber(1);
+  }
 
   return (
     <div className="space-y-6">
@@ -173,7 +242,9 @@ export default function HandoversPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.total}
+                  {
+                    pageData.totalHandovers
+                  }
                 </p>
               </div>
 
@@ -191,7 +262,7 @@ export default function HandoversPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.draft}
+                  {pageData.draftCount}
                 </p>
               </div>
 
@@ -209,7 +280,7 @@ export default function HandoversPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.active}
+                  {pageData.activeCount}
                 </p>
               </div>
 
@@ -227,7 +298,9 @@ export default function HandoversPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.returned}
+                  {
+                    pageData.returnedCount
+                  }
                 </p>
               </div>
 
@@ -251,7 +324,9 @@ export default function HandoversPage() {
               <input
                 value={keyword}
                 onChange={(event) =>
-                  setKeyword(event.target.value)
+                  setKeyword(
+                    event.target.value
+                  )
                 }
                 placeholder="Tìm mã phiếu, mã nhân viên hoặc họ tên..."
                 className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
@@ -260,11 +335,13 @@ export default function HandoversPage() {
 
             <select
               value={selectedStatus}
-              onChange={(event) =>
+              onChange={(event) => {
                 setSelectedStatus(
-                  event.target.value as HandoverStatusFilter
-                )
-              }
+                  event.target
+                    .value as HandoverStatusFilter
+                );
+                setPageNumber(1);
+              }}
               className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
               <option value="all">
@@ -294,13 +371,19 @@ export default function HandoversPage() {
 
             <button
               type="button"
-              onClick={() => void loadHandovers()}
+              onClick={() =>
+                void loadHandovers()
+              }
               disabled={loading}
               className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
             >
               <RefreshCw
                 size={17}
-                className={loading ? "animate-spin" : ""}
+                className={
+                  loading
+                    ? "animate-spin"
+                    : ""
+                }
               />
 
               Làm mới
@@ -332,22 +415,25 @@ export default function HandoversPage() {
               <p className="text-sm text-slate-500">
                 Đang hiển thị{" "}
                 <strong className="text-slate-900">
-                  {filteredHandovers.length}
+                  {firstDisplayedItem}
+                </strong>
+                {" – "}
+                <strong className="text-slate-900">
+                  {lastDisplayedItem}
                 </strong>{" "}
                 trên{" "}
                 <strong className="text-slate-900">
-                  {handovers.length}
+                  {pageData.totalItems}
                 </strong>{" "}
-                phiếu
+                kết quả
               </p>
 
-              {(keyword || selectedStatus !== "all") && (
+              {(keyword ||
+                selectedStatus !==
+                  "all") && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setKeyword("");
-                    setSelectedStatus("all");
-                  }}
+                  onClick={clearFilters}
                   className="text-sm font-semibold text-blue-600 hover:text-blue-700"
                 >
                   Xóa bộ lọc
@@ -390,73 +476,96 @@ export default function HandoversPage() {
                 </thead>
 
                 <tbody>
-                  {filteredHandovers.map((handover) => (
-                    <tr
-                      key={handover.id}
-                      className="border-b text-sm text-slate-700 last:border-0 hover:bg-slate-50"
-                    >
-                      <td className="px-6 py-4 font-semibold text-blue-700">
-                        {handover.handoverCode}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <p className="font-semibold text-slate-900">
-                          {handover.employeeName}
-                        </p>
-
-                        <p className="mt-1 text-xs text-slate-500">
-                          {handover.employeeCode}
-                          {handover.department
-                            ? ` · ${handover.department}`
-                            : ""}
-                        </p>
-                      </td>
-
-                      <td className="px-6 py-4">
-                        {formatDate(handover.handoverDate)}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        {handover.totalAssets}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        {handover.returnedAssets}/
-                        {handover.totalAssets}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <span
-                          className={[
-                            "whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold",
-                            statusClasses[handover.status] ??
-                              "bg-slate-100 text-slate-700",
-                          ].join(" ")}
-                        >
-                          {statusLabels[handover.status] ??
-                            handover.status}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedHandoverId(
-                              handover.id
-                            )
+                  {pageData.items.map(
+                    (handover) => (
+                      <tr
+                        key={handover.id}
+                        className="border-b text-sm text-slate-700 last:border-0 hover:bg-slate-50"
+                      >
+                        <td className="px-6 py-4 font-semibold text-blue-700">
+                          {
+                            handover.handoverCode
                           }
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:border-blue-200 hover:bg-blue-50"
-                        >
-                          Chi tiết
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+
+                        <td className="px-6 py-4">
+                          <p className="font-semibold text-slate-900">
+                            {
+                              handover.employeeName
+                            }
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            {
+                              handover.employeeCode
+                            }
+
+                            {handover.department
+                              ? ` · ${handover.department}`
+                              : ""}
+                          </p>
+                        </td>
+
+                        <td className="px-6 py-4">
+                          {formatDate(
+                            handover.handoverDate
+                          )}
+                        </td>
+
+                        <td className="px-6 py-4">
+                          {
+                            handover.totalAssets
+                          }
+                        </td>
+
+                        <td className="px-6 py-4">
+                          {
+                            handover.returnedAssets
+                          }
+                          /
+                          {
+                            handover.totalAssets
+                          }
+                        </td>
+
+                        <td className="px-6 py-4">
+                          <span
+                            className={[
+                              "whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold",
+                              statusClasses[
+                                handover.status
+                              ] ??
+                                "bg-slate-100 text-slate-700",
+                            ].join(" ")}
+                          >
+                            {statusLabels[
+                              handover.status
+                            ] ??
+                              handover.status}
+                          </span>
+                        </td>
+
+                        <td className="px-6 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedHandoverId(
+                                handover.id
+                              )
+                            }
+                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:border-blue-200 hover:bg-blue-50"
+                          >
+                            Chi tiết
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  )}
                 </tbody>
               </table>
 
-              {filteredHandovers.length === 0 && (
+              {pageData.items.length ===
+                0 && (
                 <div className="p-12 text-center">
                   <ClipboardList
                     size={40}
@@ -473,6 +582,66 @@ export default function HandoversPage() {
                 </div>
               )}
             </div>
+
+            {pageData.totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4">
+                <p className="text-sm text-slate-500">
+                  Trang{" "}
+                  <strong className="text-slate-900">
+                    {pageData.pageNumber}
+                  </strong>{" "}
+                  /{" "}
+                  <strong className="text-slate-900">
+                    {pageData.totalPages}
+                  </strong>
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      !pageData.hasPreviousPage ||
+                      loading
+                    }
+                    onClick={() =>
+                      setPageNumber(
+                        (current) =>
+                          Math.max(
+                            1,
+                            current - 1
+                          )
+                      )
+                    }
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ChevronLeft
+                      size={17}
+                    />
+                    Trước
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={
+                      !pageData.hasNextPage ||
+                      loading
+                    }
+                    onClick={() =>
+                      setPageNumber(
+                        (current) =>
+                          current + 1
+                      )
+                    }
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Sau
+                    <ChevronRight
+                      size={17}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </section>
@@ -482,11 +651,9 @@ export default function HandoversPage() {
         onClose={() =>
           setCreateModalOpen(false)
         }
-        onCreated={(createdHandover) => {
-          setHandovers((current) => [
-            createdHandover,
-            ...current,
-          ]);
+        onCreated={() => {
+          setPageNumber(1);
+          void loadHandovers(1);
         }}
       />
 
@@ -495,15 +662,8 @@ export default function HandoversPage() {
         onClose={() =>
           setSelectedHandoverId(null)
         }
-        onUpdated={(updatedHandover) => {
-          setHandovers((current) =>
-            current.map((handover) =>
-              handover.id ===
-              updatedHandover.id
-                ? updatedHandover
-                : handover
-            )
-          );
+        onUpdated={() => {
+          void loadHandovers(pageNumber);
         }}
       />
     </div>

@@ -63,6 +63,125 @@ public class AssetHandoverService : IAssetHandoverService
             .ToList();
     }
 
+
+    public async Task<PagedAssetHandoverResponseDto> GetPagedAsync(
+        string? keyword,
+        int? employeeId,
+        HandoverStatus? status,
+        int pageNumber,
+        int pageSize
+    )
+    {
+        var query = _dbContext.AssetHandovers
+            .AsNoTracking()
+            .Include(handover => handover.Employee)
+            .Include(handover => handover.Items)
+                .ThenInclude(item => item.Asset)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var normalizedKeyword = keyword.Trim();
+
+            query = query.Where(handover =>
+                handover.HandoverCode.Contains(normalizedKeyword) ||
+                handover.Employee.EmployeeCode.Contains(normalizedKeyword) ||
+                handover.Employee.FullName.Contains(normalizedKeyword) ||
+                (
+                    handover.Employee.Department != null &&
+                    handover.Employee.Department.Contains(
+                        normalizedKeyword
+                    )
+                )
+            );
+        }
+
+        if (employeeId.HasValue)
+        {
+            query = query.Where(handover =>
+                handover.EmployeeId == employeeId.Value
+            );
+        }
+
+        if (status.HasValue)
+        {
+            query = query.Where(handover =>
+                handover.Status == status.Value
+            );
+        }
+
+        var totalItems = await query.CountAsync();
+
+        var totalPages = totalItems == 0
+            ? 0
+            : (int)Math.Ceiling(
+                totalItems / (double)pageSize
+            );
+
+        if (totalItems == 0)
+        {
+            pageNumber = 1;
+        }
+        else if (pageNumber > totalPages)
+        {
+            pageNumber = totalPages;
+        }
+
+        var handovers = await query
+            .OrderByDescending(handover =>
+                handover.CreatedAt
+            )
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var totalHandovers =
+            await _dbContext.AssetHandovers
+                .AsNoTracking()
+                .CountAsync();
+
+        var draftCount =
+            await _dbContext.AssetHandovers
+                .AsNoTracking()
+                .CountAsync(handover =>
+                    handover.Status ==
+                    HandoverStatus.Draft
+                );
+
+        var activeCount =
+            await _dbContext.AssetHandovers
+                .AsNoTracking()
+                .CountAsync(handover =>
+                    handover.Status ==
+                        HandoverStatus.Completed ||
+                    handover.Status ==
+                        HandoverStatus.PartiallyReturned
+                );
+
+        var returnedCount =
+            await _dbContext.AssetHandovers
+                .AsNoTracking()
+                .CountAsync(handover =>
+                    handover.Status ==
+                    HandoverStatus.Returned
+                );
+
+        return new PagedAssetHandoverResponseDto
+        {
+            Items = handovers
+                .Select(MapToResponse)
+                .ToList(),
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            TotalItems = totalItems,
+            TotalPages = totalPages,
+            TotalHandovers = totalHandovers,
+            DraftCount = draftCount,
+            ActiveCount = activeCount,
+            ReturnedCount = returnedCount
+        };
+    }
+
     public async Task<AssetHandoverResponseDto?> GetByIdAsync(int id)
     {
         var handover = await GetHandoverEntityAsync(id);
