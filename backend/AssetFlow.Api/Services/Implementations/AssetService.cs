@@ -34,12 +34,18 @@ public class AssetService : IAssetService
             query = query.Where(asset =>
                 asset.AssetCode.Contains(normalizedKeyword) ||
                 asset.Name.Contains(normalizedKeyword) ||
-                (asset.SerialNumber != null &&
-                 asset.SerialNumber.Contains(normalizedKeyword)) ||
-                (asset.Brand != null &&
-                 asset.Brand.Contains(normalizedKeyword)) ||
-                (asset.Model != null &&
-                 asset.Model.Contains(normalizedKeyword))
+                (
+                    asset.SerialNumber != null &&
+                    asset.SerialNumber.Contains(normalizedKeyword)
+                ) ||
+                (
+                    asset.Brand != null &&
+                    asset.Brand.Contains(normalizedKeyword)
+                ) ||
+                (
+                    asset.Model != null &&
+                    asset.Model.Contains(normalizedKeyword)
+                )
             );
         }
 
@@ -81,6 +87,142 @@ public class AssetService : IAssetService
                 UpdatedAt = asset.UpdatedAt
             })
             .ToListAsync();
+    }
+
+    public async Task<PagedAssetResponseDto> GetPagedAsync(
+        string? keyword,
+        int? categoryId,
+        AssetStatus? status,
+        int pageNumber,
+        int pageSize
+    )
+    {
+        var query = _dbContext.Assets
+            .AsNoTracking()
+            .Include(asset => asset.Category)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var normalizedKeyword = keyword.Trim();
+
+            query = query.Where(asset =>
+                asset.AssetCode.Contains(normalizedKeyword) ||
+                asset.Name.Contains(normalizedKeyword) ||
+                (
+                    asset.SerialNumber != null &&
+                    asset.SerialNumber.Contains(normalizedKeyword)
+                ) ||
+                (
+                    asset.Brand != null &&
+                    asset.Brand.Contains(normalizedKeyword)
+                ) ||
+                (
+                    asset.Model != null &&
+                    asset.Model.Contains(normalizedKeyword)
+                ) ||
+                asset.Category.Name.Contains(normalizedKeyword) ||
+                asset.Category.Code.Contains(normalizedKeyword)
+            );
+        }
+
+        if (categoryId.HasValue)
+        {
+            query = query.Where(asset =>
+                asset.CategoryId == categoryId.Value
+            );
+        }
+
+        if (status.HasValue)
+        {
+            query = query.Where(asset =>
+                asset.Status == status.Value
+            );
+        }
+
+        var totalItems = await query.CountAsync();
+
+        var totalPages = totalItems == 0
+            ? 0
+            : (int)Math.Ceiling(
+                totalItems / (double)pageSize
+            );
+
+        if (totalPages == 0)
+        {
+            pageNumber = 1;
+        }
+        else if (pageNumber > totalPages)
+        {
+            pageNumber = totalPages;
+        }
+
+        var items = await query
+            .OrderByDescending(asset => asset.CreatedAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(asset => new AssetResponseDto
+            {
+                Id = asset.Id,
+                AssetCode = asset.AssetCode,
+                Name = asset.Name,
+                SerialNumber = asset.SerialNumber,
+                Brand = asset.Brand,
+                Model = asset.Model,
+                PurchaseDate = asset.PurchaseDate,
+                PurchasePrice = asset.PurchasePrice,
+                WarrantyExpirationDate =
+                    asset.WarrantyExpirationDate,
+                StatusValue = (int)asset.Status,
+                Status = asset.Status.ToString(),
+                CategoryId = asset.CategoryId,
+                CategoryCode = asset.Category.Code,
+                CategoryName = asset.Category.Name,
+                Description = asset.Description,
+                CreatedAt = asset.CreatedAt,
+                UpdatedAt = asset.UpdatedAt
+            })
+            .ToListAsync();
+
+        var statusCounts = await _dbContext.Assets
+            .AsNoTracking()
+            .GroupBy(asset => asset.Status)
+            .Select(group => new
+            {
+                Status = group.Key,
+                Count = group.Count()
+            })
+            .ToDictionaryAsync(
+                item => item.Status,
+                item => item.Count
+            );
+
+        var totalAssets = statusCounts.Values.Sum();
+
+        return new PagedAssetResponseDto
+        {
+            Items = items,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            TotalItems = totalItems,
+            TotalPages = totalPages,
+            TotalAssets = totalAssets,
+
+            AvailableCount =
+                statusCounts.GetValueOrDefault(
+                    AssetStatus.Available
+                ),
+
+            PendingHandoverCount =
+                statusCounts.GetValueOrDefault(
+                    AssetStatus.PendingHandover
+                ),
+
+            MaintenanceCount =
+                statusCounts.GetValueOrDefault(
+                    AssetStatus.Maintenance
+                )
+        };
     }
 
     public async Task<AssetResponseDto?> GetByIdAsync(int id)
@@ -126,7 +268,10 @@ public class AssetService : IAssetService
             .ToUpperInvariant();
 
         var normalizedSerialNumber =
-            NormalizeOptionalValue(request.SerialNumber, true);
+            NormalizeOptionalValue(
+                request.SerialNumber,
+                true
+            );
 
         var category = await _dbContext.AssetCategories
             .FirstOrDefaultAsync(item =>
@@ -163,7 +308,8 @@ public class AssetService : IAssetService
         {
             var serialExists = await _dbContext.Assets
                 .AnyAsync(asset =>
-                    asset.SerialNumber == normalizedSerialNumber
+                    asset.SerialNumber ==
+                    normalizedSerialNumber
                 );
 
             if (serialExists)
@@ -179,8 +325,10 @@ public class AssetService : IAssetService
             AssetCode = normalizedAssetCode,
             Name = request.Name.Trim(),
             SerialNumber = normalizedSerialNumber,
-            Brand = NormalizeOptionalValue(request.Brand),
-            Model = NormalizeOptionalValue(request.Model),
+            Brand =
+                NormalizeOptionalValue(request.Brand),
+            Model =
+                NormalizeOptionalValue(request.Model),
             PurchaseDate = request.PurchaseDate,
             PurchasePrice = request.PurchasePrice,
             WarrantyExpirationDate =
@@ -189,7 +337,9 @@ public class AssetService : IAssetService
             CategoryId = category.Id,
             Category = category,
             Description =
-                NormalizeOptionalValue(request.Description),
+                NormalizeOptionalValue(
+                    request.Description
+                ),
             CreatedAt = DateTime.UtcNow
         };
 
@@ -211,7 +361,9 @@ public class AssetService : IAssetService
 
         var asset = await _dbContext.Assets
             .Include(item => item.Category)
-            .FirstOrDefaultAsync(item => item.Id == id);
+            .FirstOrDefaultAsync(item =>
+                item.Id == id
+            );
 
         if (asset is null)
         {
@@ -242,11 +394,15 @@ public class AssetService : IAssetService
             .ToUpperInvariant();
 
         var normalizedSerialNumber =
-            NormalizeOptionalValue(request.SerialNumber, true);
+            NormalizeOptionalValue(
+                request.SerialNumber,
+                true
+            );
 
         var assetCodeExists = await _dbContext.Assets
             .AnyAsync(item =>
-                item.AssetCode == normalizedAssetCode &&
+                item.AssetCode ==
+                    normalizedAssetCode &&
                 item.Id != id
             );
 
@@ -261,7 +417,8 @@ public class AssetService : IAssetService
         {
             var serialExists = await _dbContext.Assets
                 .AnyAsync(item =>
-                    item.SerialNumber == normalizedSerialNumber &&
+                    item.SerialNumber ==
+                        normalizedSerialNumber &&
                     item.Id != id
                 );
 
@@ -276,8 +433,10 @@ public class AssetService : IAssetService
         asset.AssetCode = normalizedAssetCode;
         asset.Name = request.Name.Trim();
         asset.SerialNumber = normalizedSerialNumber;
-        asset.Brand = NormalizeOptionalValue(request.Brand);
-        asset.Model = NormalizeOptionalValue(request.Model);
+        asset.Brand =
+            NormalizeOptionalValue(request.Brand);
+        asset.Model =
+            NormalizeOptionalValue(request.Model);
         asset.PurchaseDate = request.PurchaseDate;
         asset.PurchasePrice = request.PurchasePrice;
         asset.WarrantyExpirationDate =
@@ -286,7 +445,9 @@ public class AssetService : IAssetService
         asset.Category = category;
         asset.Status = request.Status;
         asset.Description =
-            NormalizeOptionalValue(request.Description);
+            NormalizeOptionalValue(
+                request.Description
+            );
         asset.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync();
@@ -297,7 +458,9 @@ public class AssetService : IAssetService
     public async Task<bool> LiquidateAsync(int id)
     {
         var asset = await _dbContext.Assets
-            .FirstOrDefaultAsync(item => item.Id == id);
+            .FirstOrDefaultAsync(item =>
+                item.Id == id
+            );
 
         if (asset is null)
         {
@@ -311,14 +474,20 @@ public class AssetService : IAssetService
             );
         }
 
-        if (asset.Status == AssetStatus.PendingHandover)
+        if (
+            asset.Status ==
+            AssetStatus.PendingHandover
+        )
         {
             throw new InvalidOperationException(
                 "Không thể thanh lý thiết bị đang chờ bàn giao."
             );
         }
 
-        if (asset.Status == AssetStatus.Liquidated)
+        if (
+            asset.Status ==
+            AssetStatus.Liquidated
+        )
         {
             throw new InvalidOperationException(
                 "Thiết bị đã được thanh lý trước đó."
