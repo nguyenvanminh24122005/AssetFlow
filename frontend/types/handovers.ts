@@ -65,3 +65,17 @@ export type ReturnAssetRequest = {
   conditionAtReturn: AssetConditionValue;
   returnNote: string | null;
 };
+
+export type PagedAssetHandoverResponse = {
+  items: AssetHandover[];
+  pageNumber: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  totalHandovers: number;
+  draftCount: number;
+  activeCount: number;
+  returnedCount: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+};

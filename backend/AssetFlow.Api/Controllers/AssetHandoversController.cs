@@ -34,6 +34,27 @@ public class AssetHandoversController : ControllerBase
         return Ok(handovers);
     }
 
+
+    [HttpGet("paged")]
+    public async Task<
+        ActionResult<PagedAssetHandoverResponseDto>
+    > GetPaged(
+        [FromQuery]
+        AssetHandoverPaginationQueryDto query
+    )
+    {
+        var result =
+            await _handoverService.GetPagedAsync(
+                query.Keyword,
+                query.EmployeeId,
+                query.Status,
+                query.PageNumber,
+                query.PageSize
+            );
+
+        return Ok(result);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult> GetById(int id)
     {

@@ -11,6 +11,15 @@ public interface IAssetHandoverService
         HandoverStatus? status
     );
 
+
+    Task<PagedAssetHandoverResponseDto> GetPagedAsync(
+        string? keyword,
+        int? employeeId,
+        HandoverStatus? status,
+        int pageNumber,
+        int pageSize
+    );
+
     Task<AssetHandoverResponseDto?> GetByIdAsync(int id);
 
     Task<AssetHandoverResponseDto> CreateAsync(
