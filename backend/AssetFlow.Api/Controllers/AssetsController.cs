@@ -1,3 +1,4 @@
+
 using AssetFlow.Api.DTOs.Assets;
 using AssetFlow.Api.Enums;
 using AssetFlow.Api.Services.Interfaces;
@@ -16,6 +17,7 @@ public class AssetsController : ControllerBase
         _assetService = assetService;
     }
 
+    // Endpoint cũ vẫn được giữ lại để Dashboard và Phiếu bàn giao sử dụng.
     [HttpGet]
     public async Task<ActionResult> GetAll(
         [FromQuery] string? keyword,
@@ -30,6 +32,23 @@ public class AssetsController : ControllerBase
         );
 
         return Ok(assets);
+    }
+
+    // Endpoint mới dành cho trang Quản lý tài sản có phân trang.
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedAssetResponseDto>> GetPaged(
+        [FromQuery] AssetPaginationQueryDto query
+    )
+    {
+        var result = await _assetService.GetPagedAsync(
+            query.Keyword,
+            query.CategoryId,
+            query.Status,
+            query.PageNumber,
+            query.PageSize
+        );
+
+        return Ok(result);
     }
 
     [HttpGet("{id:int}")]

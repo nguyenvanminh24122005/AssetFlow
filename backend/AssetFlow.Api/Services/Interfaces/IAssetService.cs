@@ -10,7 +10,13 @@ public interface IAssetService
         int? categoryId,
         AssetStatus? status
     );
-
+    Task<PagedAssetResponseDto> GetPagedAsync(
+        string? keyword,
+        int? categoryId,
+        AssetStatus? status,
+        int pageNumber,
+        int pageSize
+    );
     Task<AssetResponseDto?> GetByIdAsync(int id);
 
     Task<AssetResponseDto> CreateAsync(

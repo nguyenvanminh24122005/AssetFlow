@@ -1,3 +1,6 @@
+
+import type { Asset } from "./dashboard";
+
 export type AssetCategory = {
   id: number;
   code: string;
@@ -33,6 +36,7 @@ export type AssetFormState = {
   categoryId: string;
   description: string;
 };
+
 export type AssetDetail = {
   id: number;
   assetCode: string;
@@ -65,4 +69,18 @@ export type UpdateAssetRequest = {
   categoryId: number;
   status: number;
   description: string;
+};
+
+export type PagedAssetResponse = {
+  items: Asset[];
+  pageNumber: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  totalAssets: number;
+  availableCount: number;
+  pendingHandoverCount: number;
+  maintenanceCount: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
 };
