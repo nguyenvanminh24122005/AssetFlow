@@ -10,6 +10,14 @@ public interface IEmployeeService
         bool? isActive
     );
 
+    Task<PagedEmployeeResponseDto> GetPagedAsync(
+        string? keyword,
+        string? department,
+        bool? isActive,
+        int pageNumber,
+        int pageSize
+    );
+
     Task<EmployeeResponseDto?> GetByIdAsync(int id);
 
     Task<EmployeeResponseDto> CreateAsync(

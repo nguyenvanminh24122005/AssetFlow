@@ -2,6 +2,8 @@
 
 import {
   BriefcaseBusiness,
+  ChevronLeft,
+  ChevronRight,
   CircleCheckBig,
   CircleOff,
   Plus,
@@ -12,122 +14,132 @@ import {
 import {
   useCallback,
   useEffect,
-  useMemo,
   useState,
 } from "react";
 import { apiGet } from "@/lib/api";
-import type { Employee } from "@/types/employees";
+import type {
+  PagedEmployeeResponse,
+} from "@/types/employees";
 import CreateEmployeeModal from "@/components/employees/CreateEmployeeModal";
 import EmployeeDetailModal from "@/components/employees/EmployeeDetailModal";
+
 type EmployeeStatusFilter =
   | "all"
   | "active"
   | "inactive";
 
+const PAGE_SIZE = 10;
+
+const initialPageData: PagedEmployeeResponse = {
+  items: [],
+  pageNumber: 1,
+  pageSize: PAGE_SIZE,
+  totalItems: 0,
+  totalPages: 0,
+  totalEmployees: 0,
+  activeCount: 0,
+  inactiveCount: 0,
+  departmentCount: 0,
+  hasPreviousPage: false,
+  hasNextPage: false,
+};
+
 export default function EmployeesPage() {
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [pageData, setPageData] =
+    useState<PagedEmployeeResponse>(initialPageData);
+
   const [keyword, setKeyword] = useState("");
+  const [debouncedKeyword, setDebouncedKeyword] =
+    useState("");
   const [selectedStatus, setSelectedStatus] =
     useState<EmployeeStatusFilter>("all");
+  const [pageNumber, setPageNumber] = useState(1);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [createModalOpen, setCreateModalOpen] =
     useState(false);
-
   const [detailModalOpen, setDetailModalOpen] =
     useState(false);
-
   const [selectedEmployeeId, setSelectedEmployeeId] =
     useState<number | null>(null);
-  const loadEmployees = useCallback(async () => {
-    setLoading(true);
-    setError("");
 
-    try {
-      const data = await apiGet<Employee[]>(
-        "/api/employees"
-      );
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedKeyword(keyword.trim());
+      setPageNumber(1);
+    }, 400);
 
-      setEmployees(data);
-    } catch (error: unknown) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải danh sách nhân viên."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [keyword]);
+
+  const loadEmployees = useCallback(
+    async (requestedPage = pageNumber) => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const parameters = new URLSearchParams({
+          pageNumber: requestedPage.toString(),
+          pageSize: PAGE_SIZE.toString(),
+        });
+
+        if (debouncedKeyword) {
+          parameters.set("keyword", debouncedKeyword);
+        }
+
+        if (selectedStatus === "active") {
+          parameters.set("isActive", "true");
+        }
+
+        if (selectedStatus === "inactive") {
+          parameters.set("isActive", "false");
+        }
+
+        const data = await apiGet<PagedEmployeeResponse>(
+          `/api/employees/paged?${parameters.toString()}`
+        );
+
+        setPageData(data);
+
+        if (data.pageNumber !== pageNumber) {
+          setPageNumber(data.pageNumber || 1);
+        }
+      } catch (error: unknown) {
+        setError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải danh sách nhân viên."
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [debouncedKeyword, pageNumber, selectedStatus]
+  );
 
   useEffect(() => {
     void loadEmployees();
   }, [loadEmployees]);
 
-  const statistics = useMemo(() => {
-    const active = employees.filter(
-      (employee) => employee.isActive
-    ).length;
+  const firstDisplayedItem =
+    pageData.totalItems === 0
+      ? 0
+      : (pageData.pageNumber - 1) * pageData.pageSize + 1;
 
-    const inactive = employees.filter(
-      (employee) => !employee.isActive
-    ).length;
+  const lastDisplayedItem = Math.min(
+    pageData.pageNumber * pageData.pageSize,
+    pageData.totalItems
+  );
 
-    const departments = new Set(
-      employees
-        .map((employee) => employee.department)
-        .filter(
-          (department): department is string =>
-            Boolean(department)
-        )
-    ).size;
-
-    return {
-      total: employees.length,
-      active,
-      inactive,
-      departments,
-    };
-  }, [employees]);
-
-  const filteredEmployees = useMemo(() => {
-    const normalizedKeyword = keyword
-      .trim()
-      .toLowerCase();
-
-    return employees.filter((employee) => {
-      const matchesKeyword =
-        normalizedKeyword.length === 0 ||
-        employee.employeeCode
-          .toLowerCase()
-          .includes(normalizedKeyword) ||
-        employee.fullName
-          .toLowerCase()
-          .includes(normalizedKeyword) ||
-        employee.email
-          ?.toLowerCase()
-          .includes(normalizedKeyword) ||
-        employee.phoneNumber
-          ?.toLowerCase()
-          .includes(normalizedKeyword) ||
-        employee.department
-          ?.toLowerCase()
-          .includes(normalizedKeyword) ||
-        employee.position
-          ?.toLowerCase()
-          .includes(normalizedKeyword);
-
-      const matchesStatus =
-        selectedStatus === "all" ||
-        (selectedStatus === "active" &&
-          employee.isActive) ||
-        (selectedStatus === "inactive" &&
-          !employee.isActive);
-
-      return Boolean(matchesKeyword && matchesStatus);
-    });
-  }, [employees, keyword, selectedStatus]);
+  function clearFilters() {
+    setKeyword("");
+    setDebouncedKeyword("");
+    setSelectedStatus("all");
+    setPageNumber(1);
+  }
 
   return (
     <div className="space-y-6">
@@ -136,20 +148,19 @@ export default function EmployeesPage() {
           <h2 className="text-2xl font-bold text-slate-950">
             Quản lý nhân viên
           </h2>
-
           <p className="mt-1 text-sm text-slate-500">
             Quản lý nhân viên có thể nhận và sử dụng tài sản
           </p>
         </div>
 
         <button
-            type="button"
-            onClick={() => setCreateModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
-            >
-            <Plus size={18} />
-            Thêm nhân viên
-            </button>
+          type="button"
+          onClick={() => setCreateModalOpen(true)}
+          className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+        >
+          <Plus size={18} />
+          Thêm nhân viên
+        </button>
       </section>
 
       {!loading && !error && (
@@ -157,15 +168,11 @@ export default function EmployeesPage() {
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-slate-500">
-                  Tổng nhân viên
-                </p>
-
+                <p className="text-sm text-slate-500">Tổng nhân viên</p>
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.total}
+                  {pageData.totalEmployees}
                 </p>
               </div>
-
               <div className="rounded-xl bg-blue-50 p-3 text-blue-700">
                 <Users size={22} />
               </div>
@@ -175,15 +182,11 @@ export default function EmployeesPage() {
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-slate-500">
-                  Đang hoạt động
-                </p>
-
+                <p className="text-sm text-slate-500">Đang hoạt động</p>
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.active}
+                  {pageData.activeCount}
                 </p>
               </div>
-
               <div className="rounded-xl bg-emerald-50 p-3 text-emerald-700">
                 <CircleCheckBig size={22} />
               </div>
@@ -193,15 +196,11 @@ export default function EmployeesPage() {
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-slate-500">
-                  Ngừng hoạt động
-                </p>
-
+                <p className="text-sm text-slate-500">Ngừng hoạt động</p>
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.inactive}
+                  {pageData.inactiveCount}
                 </p>
               </div>
-
               <div className="rounded-xl bg-slate-100 p-3 text-slate-600">
                 <CircleOff size={22} />
               </div>
@@ -211,15 +210,11 @@ export default function EmployeesPage() {
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-slate-500">
-                  Phòng ban
-                </p>
-
+                <p className="text-sm text-slate-500">Phòng ban</p>
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.departments}
+                  {pageData.departmentCount}
                 </p>
               </div>
-
               <div className="rounded-xl bg-violet-50 p-3 text-violet-700">
                 <BriefcaseBusiness size={22} />
               </div>
@@ -236,12 +231,9 @@ export default function EmployeesPage() {
                 size={18}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
-
               <input
                 value={keyword}
-                onChange={(event) =>
-                  setKeyword(event.target.value)
-                }
+                onChange={(event) => setKeyword(event.target.value)}
                 placeholder="Tìm mã, tên, email, phòng ban hoặc chức vụ..."
                 className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
@@ -249,24 +241,17 @@ export default function EmployeesPage() {
 
             <select
               value={selectedStatus}
-              onChange={(event) =>
+              onChange={(event) => {
                 setSelectedStatus(
                   event.target.value as EmployeeStatusFilter
-                )
-              }
+                );
+                setPageNumber(1);
+              }}
               className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
-              <option value="all">
-                Tất cả trạng thái
-              </option>
-
-              <option value="active">
-                Đang hoạt động
-              </option>
-
-              <option value="inactive">
-                Ngừng hoạt động
-              </option>
+              <option value="all">Tất cả trạng thái</option>
+              <option value="active">Đang hoạt động</option>
+              <option value="inactive">Ngừng hoạt động</option>
             </select>
 
             <button
@@ -279,7 +264,6 @@ export default function EmployeesPage() {
                 size={17}
                 className={loading ? "animate-spin" : ""}
               />
-
               Làm mới
             </button>
           </div>
@@ -287,10 +271,7 @@ export default function EmployeesPage() {
 
         {error && (
           <div className="m-5 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
-            <p className="font-semibold">
-              Không thể tải nhân viên
-            </p>
-
+            <p className="font-semibold">Không thể tải nhân viên</p>
             <p className="mt-1 text-sm">{error}</p>
           </div>
         )}
@@ -305,24 +286,17 @@ export default function EmployeesPage() {
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-6 py-4">
               <p className="text-sm text-slate-500">
-                Đang hiển thị{" "}
-                <strong className="text-slate-900">
-                  {filteredEmployees.length}
-                </strong>{" "}
-                trên{" "}
-                <strong className="text-slate-900">
-                  {employees.length}
-                </strong>{" "}
-                nhân viên
+                Đang hiển thị <strong className="text-slate-900">{firstDisplayedItem}</strong>
+                {" – "}
+                <strong className="text-slate-900">{lastDisplayedItem}</strong>{" "}
+                trên <strong className="text-slate-900">{pageData.totalItems}</strong>{" "}
+                kết quả
               </p>
 
               {(keyword || selectedStatus !== "all") && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setKeyword("");
-                    setSelectedStatus("all");
-                  }}
+                  onClick={clearFilters}
                   className="text-sm font-semibold text-blue-600 hover:text-blue-700"
                 >
                   Xóa bộ lọc
@@ -334,38 +308,18 @@ export default function EmployeesPage() {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <th className="px-6 py-4">
-                      Mã nhân viên
-                    </th>
-
-                    <th className="px-6 py-4">
-                      Nhân viên
-                    </th>
-
-                    <th className="px-6 py-4">
-                      Liên hệ
-                    </th>
-
-                    <th className="px-6 py-4">
-                      Phòng ban
-                    </th>
-
-                    <th className="px-6 py-4">
-                      Chức vụ
-                    </th>
-
-                    <th className="px-6 py-4">
-                      Trạng thái
-                    </th>
-
-                    <th className="px-6 py-4 text-right">
-                      Thao tác
-                    </th>
+                    <th className="px-6 py-4">Mã nhân viên</th>
+                    <th className="px-6 py-4">Nhân viên</th>
+                    <th className="px-6 py-4">Liên hệ</th>
+                    <th className="px-6 py-4">Phòng ban</th>
+                    <th className="px-6 py-4">Chức vụ</th>
+                    <th className="px-6 py-4">Trạng thái</th>
+                    <th className="px-6 py-4 text-right">Thao tác</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {filteredEmployees.map((employee) => (
+                  {pageData.items.map((employee) => (
                     <tr
                       key={employee.id}
                       className="border-b text-sm text-slate-700 last:border-0 hover:bg-slate-50"
@@ -373,41 +327,28 @@ export default function EmployeesPage() {
                       <td className="px-6 py-4 font-semibold text-blue-700">
                         {employee.employeeCode}
                       </td>
-
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">
-                            {employee.fullName
-                              .trim()
-                              .charAt(0)
-                              .toUpperCase()}
+                            {employee.fullName.trim().charAt(0).toUpperCase()}
                           </div>
-
                           <p className="font-medium text-slate-900">
                             {employee.fullName}
                           </p>
                         </div>
                       </td>
-
                       <td className="px-6 py-4">
                         <p>{employee.email ?? "—"}</p>
-
                         <p className="mt-1 text-xs text-slate-500">
-                          {employee.phoneNumber ??
-                            "Chưa có số điện thoại"}
+                          {employee.phoneNumber ?? "Chưa có số điện thoại"}
                         </p>
                       </td>
-
                       <td className="px-6 py-4">
-                        {employee.department ??
-                          "Chưa cập nhật"}
+                        {employee.department ?? "Chưa cập nhật"}
                       </td>
-
                       <td className="px-6 py-4">
-                        {employee.position ??
-                          "Chưa cập nhật"}
+                        {employee.position ?? "Chưa cập nhật"}
                       </td>
-
                       <td className="px-6 py-4">
                         <span
                           className={[
@@ -422,74 +363,93 @@ export default function EmployeesPage() {
                             : "Ngừng hoạt động"}
                         </span>
                       </td>
-
                       <td className="px-6 py-4 text-right">
                         <button
-                            type="button"
-                            onClick={() => {
-                                setSelectedEmployeeId(employee.id);
-                                setDetailModalOpen(true);
-                            }}
-                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                            >
-                            Chi tiết
-                            </button>
+                          type="button"
+                          onClick={() => {
+                            setSelectedEmployeeId(employee.id);
+                            setDetailModalOpen(true);
+                          }}
+                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          Chi tiết
+                        </button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
 
-              {filteredEmployees.length === 0 && (
+              {pageData.items.length === 0 && (
                 <div className="p-12 text-center">
-                  <Users
-                    size={38}
-                    className="mx-auto text-slate-300"
-                  />
-
+                  <Users size={38} className="mx-auto text-slate-300" />
                   <p className="mt-3 font-semibold text-slate-700">
                     Không tìm thấy nhân viên
                   </p>
-
                   <p className="mt-1 text-sm text-slate-500">
                     Hãy thay đổi từ khóa hoặc trạng thái lọc.
                   </p>
                 </div>
               )}
             </div>
+
+            {pageData.totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4">
+                <p className="text-sm text-slate-500">
+                  Trang <strong className="text-slate-900">{pageData.pageNumber}</strong>
+                  {" / "}
+                  <strong className="text-slate-900">{pageData.totalPages}</strong>
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!pageData.hasPreviousPage || loading}
+                    onClick={() =>
+                      setPageNumber((current) => Math.max(1, current - 1))
+                    }
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ChevronLeft size={17} />
+                    Trước
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!pageData.hasNextPage || loading}
+                    onClick={() => setPageNumber((current) => current + 1)}
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Sau
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </section>
+
       <CreateEmployeeModal
         open={createModalOpen}
-        onClose={() =>
-            setCreateModalOpen(false)
-        }
-        onCreated={(createdEmployee) => {
-            setEmployees((current) => [
-            createdEmployee,
-            ...current,
-            ]);
+        onClose={() => setCreateModalOpen(false)}
+        onCreated={() => {
+          setPageNumber(1);
+          void loadEmployees(1);
         }}
-        />
+      />
 
-        <EmployeeDetailModal
+      <EmployeeDetailModal
         employeeId={selectedEmployeeId}
         open={detailModalOpen}
         onClose={() => {
-            setDetailModalOpen(false);
-            setSelectedEmployeeId(null);
+          setDetailModalOpen(false);
+          setSelectedEmployeeId(null);
         }}
-        onUpdated={(updatedEmployee) => {
-            setEmployees((current) =>
-            current.map((employee) =>
-                employee.id === updatedEmployee.id
-                ? updatedEmployee
-                : employee
-            )
-            );
+        onUpdated={() => {
+          void loadEmployees(pageNumber);
         }}
-        />
+      />
     </div>
   );
 }
