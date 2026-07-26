@@ -30,7 +30,11 @@ public class AssetCategoryService : IAssetCategoryService
 
             query = query.Where(category =>
                 category.Code.Contains(normalizedKeyword) ||
-                category.Name.Contains(normalizedKeyword)
+                category.Name.Contains(normalizedKeyword) ||
+                (
+                    category.Description != null &&
+                    category.Description.Contains(normalizedKeyword)
+                )
             );
         }
 
@@ -54,6 +58,105 @@ public class AssetCategoryService : IAssetCategoryService
                 AssetCount = category.Assets.Count
             })
             .ToListAsync();
+    }
+
+    public async Task<PagedAssetCategoryResponseDto> GetPagedAsync(
+        string? keyword,
+        bool? isActive,
+        int pageNumber,
+        int pageSize
+    )
+    {
+        var query = _dbContext.AssetCategories
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var normalizedKeyword = keyword.Trim();
+
+            query = query.Where(category =>
+                category.Code.Contains(normalizedKeyword) ||
+                category.Name.Contains(normalizedKeyword) ||
+                (
+                    category.Description != null &&
+                    category.Description.Contains(normalizedKeyword)
+                )
+            );
+        }
+
+        if (isActive.HasValue)
+        {
+            query = query.Where(category =>
+                category.IsActive == isActive.Value
+            );
+        }
+
+        var totalItems = await query.CountAsync();
+
+        var totalPages = totalItems == 0
+            ? 0
+            : (int)Math.Ceiling(
+                totalItems / (double)pageSize
+            );
+
+        if (
+            totalPages > 0 &&
+            pageNumber > totalPages
+        )
+        {
+            pageNumber = totalPages;
+        }
+
+        var items = await query
+            .OrderByDescending(category => category.CreatedAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(category => new AssetCategoryResponseDto
+            {
+                Id = category.Id,
+                Code = category.Code,
+                Name = category.Name,
+                Description = category.Description,
+                IsActive = category.IsActive,
+                CreatedAt = category.CreatedAt,
+                AssetCount = category.Assets.Count
+            })
+            .ToListAsync();
+
+        var totalCategories =
+            await _dbContext.AssetCategories
+                .AsNoTracking()
+                .CountAsync();
+
+        var activeCount =
+            await _dbContext.AssetCategories
+                .AsNoTracking()
+                .CountAsync(category =>
+                    category.IsActive
+                );
+
+        var categoriesWithAssetsCount =
+            await _dbContext.AssetCategories
+                .AsNoTracking()
+                .CountAsync(category =>
+                    category.Assets.Any()
+                );
+
+        return new PagedAssetCategoryResponseDto
+        {
+            Items = items,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            TotalItems = totalItems,
+            TotalPages = totalPages,
+            TotalCategories = totalCategories,
+            ActiveCount = activeCount,
+            InactiveCount =
+                totalCategories - activeCount,
+            CategoriesWithAssetsCount =
+                categoriesWithAssetsCount
+        };
     }
 
     public async Task<AssetCategoryResponseDto?> GetByIdAsync(int id)
@@ -83,7 +186,9 @@ public class AssetCategoryService : IAssetCategoryService
             .ToUpperInvariant();
 
         var codeExists = await _dbContext.AssetCategories
-            .AnyAsync(category => category.Code == normalizedCode);
+            .AnyAsync(category =>
+                category.Code == normalizedCode
+            );
 
         if (codeExists)
         {
@@ -96,9 +201,10 @@ public class AssetCategoryService : IAssetCategoryService
         {
             Code = normalizedCode,
             Name = request.Name.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description)
-                ? null
-                : request.Description.Trim(),
+            Description =
+                string.IsNullOrWhiteSpace(request.Description)
+                    ? null
+                    : request.Description.Trim(),
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };
@@ -115,7 +221,9 @@ public class AssetCategoryService : IAssetCategoryService
     )
     {
         var category = await _dbContext.AssetCategories
-            .FirstOrDefaultAsync(item => item.Id == id);
+            .FirstOrDefaultAsync(item =>
+                item.Id == id
+            );
 
         if (category is null)
         {
@@ -155,7 +263,9 @@ public class AssetCategoryService : IAssetCategoryService
     public async Task<bool> DeactivateAsync(int id)
     {
         var category = await _dbContext.AssetCategories
-            .FirstOrDefaultAsync(item => item.Id == id);
+            .FirstOrDefaultAsync(item =>
+                item.Id == id
+            );
 
         if (category is null)
         {

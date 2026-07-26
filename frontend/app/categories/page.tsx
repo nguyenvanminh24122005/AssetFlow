@@ -2,6 +2,8 @@
 
 import {
   Boxes,
+  ChevronLeft,
+  ChevronRight,
   CircleCheckBig,
   CircleOff,
   FolderTree,
@@ -14,7 +16,6 @@ import {
 import {
   useCallback,
   useEffect,
-  useMemo,
   useState,
 } from "react";
 import CategoryModal from "@/components/categories/CategoryModal";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/api";
 import type {
   AssetCategory,
+  PagedAssetCategoryResponse,
 } from "@/types/categories";
 
 type CategoryStatusFilter =
@@ -31,12 +33,35 @@ type CategoryStatusFilter =
   | "active"
   | "inactive";
 
+const PAGE_SIZE = 10;
+
+const initialPageData: PagedAssetCategoryResponse = {
+  items: [],
+  pageNumber: 1,
+  pageSize: PAGE_SIZE,
+  totalItems: 0,
+  totalPages: 0,
+  totalCategories: 0,
+  activeCount: 0,
+  inactiveCount: 0,
+  categoriesWithAssetsCount: 0,
+  hasPreviousPage: false,
+  hasNextPage: false,
+};
+
 export default function CategoriesPage() {
-  const [categories, setCategories] =
-    useState<AssetCategory[]>([]);
+  const [pageData, setPageData] =
+    useState<PagedAssetCategoryResponse>(
+      initialPageData
+    );
 
   const [keyword, setKeyword] =
     useState("");
+
+  const [
+    debouncedKeyword,
+    setDebouncedKeyword,
+  ] = useState("");
 
   const [
     selectedStatus,
@@ -44,6 +69,9 @@ export default function CategoriesPage() {
   ] = useState<CategoryStatusFilter>(
     "all"
   );
+
+  const [pageNumber, setPageNumber] =
+    useState(1);
 
   const [loading, setLoading] =
     useState(true);
@@ -64,18 +92,73 @@ export default function CategoriesPage() {
     null
   );
 
-  const loadCategories =
-    useCallback(async () => {
+  useEffect(() => {
+    const timeoutId = window.setTimeout(
+      () => {
+        setDebouncedKeyword(
+          keyword.trim()
+        );
+        setPageNumber(1);
+      },
+      400
+    );
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [keyword]);
+
+  const loadCategories = useCallback(
+    async (
+      requestedPage = pageNumber
+    ) => {
       setLoading(true);
       setError("");
 
       try {
-        const data =
-          await apiGet<
-            AssetCategory[]
-          >("/api/asset-categories");
+        const parameters =
+          new URLSearchParams({
+            pageNumber:
+              requestedPage.toString(),
+            pageSize:
+              PAGE_SIZE.toString(),
+          });
 
-        setCategories(data);
+        if (debouncedKeyword) {
+          parameters.set(
+            "keyword",
+            debouncedKeyword
+          );
+        }
+
+        if (selectedStatus === "active") {
+          parameters.set(
+            "isActive",
+            "true"
+          );
+        }
+
+        if (selectedStatus === "inactive") {
+          parameters.set(
+            "isActive",
+            "false"
+          );
+        }
+
+        const data =
+          await apiGet<PagedAssetCategoryResponse>(
+            `/api/asset-categories/paged?${parameters.toString()}`
+          );
+
+        setPageData(data);
+
+        if (
+          data.pageNumber !== pageNumber
+        ) {
+          setPageNumber(
+            data.pageNumber || 1
+          );
+        }
       } catch (error: unknown) {
         setError(
           error instanceof Error
@@ -85,82 +168,32 @@ export default function CategoriesPage() {
       } finally {
         setLoading(false);
       }
-    }, []);
+    },
+    [
+      debouncedKeyword,
+      pageNumber,
+      selectedStatus,
+    ]
+  );
 
   useEffect(() => {
     void loadCategories();
   }, [loadCategories]);
 
-  const statistics = useMemo(() => {
-    const active = categories.filter(
-      (category) => category.isActive
-    ).length;
+  const firstDisplayedItem =
+    pageData.totalItems === 0
+      ? 0
+      : (
+          pageData.pageNumber - 1
+        ) *
+          pageData.pageSize +
+        1;
 
-    const inactive = categories.filter(
-      (category) => !category.isActive
-    ).length;
-
-    const categoriesWithAssets =
-      categories.filter(
-        (category) =>
-          category.assetCount > 0
-      ).length;
-
-    return {
-      total: categories.length,
-      active,
-      inactive,
-      categoriesWithAssets,
-    };
-  }, [categories]);
-
-  const filteredCategories =
-    useMemo(() => {
-      const normalizedKeyword =
-        keyword
-          .trim()
-          .toLowerCase();
-
-      return categories.filter(
-        (category) => {
-          const matchesKeyword =
-            normalizedKeyword.length === 0 ||
-            category.code
-              .toLowerCase()
-              .includes(
-                normalizedKeyword
-              ) ||
-            category.name
-              .toLowerCase()
-              .includes(
-                normalizedKeyword
-              ) ||
-            category.description
-              ?.toLowerCase()
-              .includes(
-                normalizedKeyword
-              );
-
-          const matchesStatus =
-            selectedStatus === "all" ||
-            (selectedStatus ===
-              "active" &&
-              category.isActive) ||
-            (selectedStatus ===
-              "inactive" &&
-              !category.isActive);
-
-          return Boolean(
-            matchesKeyword &&
-              matchesStatus
-          );
-        }
-      );
-    }, [
-      categories,
-      keyword,
-      selectedStatus,
-    ]);
+  const lastDisplayedItem = Math.min(
+    pageData.pageNumber *
+      pageData.pageSize,
+    pageData.totalItems
+  );
 
   function openCreateModal() {
     setSelectedCategory(null);
@@ -174,31 +207,24 @@ export default function CategoriesPage() {
     setModalOpen(true);
   }
 
-  function handleSaved(
-    savedCategory: AssetCategory
-  ) {
-    setCategories((current) => {
-      const exists = current.some(
-        (category) =>
-          category.id ===
-          savedCategory.id
-      );
+  function handleSaved() {
+    const targetPage =
+      selectedCategory === null
+        ? 1
+        : pageNumber;
 
-      if (!exists) {
-        return [
-          savedCategory,
-          ...current,
-        ];
-      }
+    if (selectedCategory === null) {
+      setPageNumber(1);
+    }
 
-      return current.map(
-        (category) =>
-          category.id ===
-          savedCategory.id
-            ? savedCategory
-            : category
-      );
-    });
+    void loadCategories(targetPage);
+  }
+
+  function clearFilters() {
+    setKeyword("");
+    setDebouncedKeyword("");
+    setSelectedStatus("all");
+    setPageNumber(1);
   }
 
   async function deactivateCategory(
@@ -232,7 +258,7 @@ export default function CategoriesPage() {
         `/api/asset-categories/${category.id}`
       );
 
-      await loadCategories();
+      await loadCategories(pageNumber);
     } catch (error: unknown) {
       setError(
         error instanceof Error
@@ -277,7 +303,9 @@ export default function CategoriesPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.total}
+                  {
+                    pageData.totalCategories
+                  }
                 </p>
               </div>
 
@@ -295,12 +323,14 @@ export default function CategoriesPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.active}
+                  {pageData.activeCount}
                 </p>
               </div>
 
               <div className="rounded-xl bg-emerald-50 p-3 text-emerald-700">
-                <CircleCheckBig size={22} />
+                <CircleCheckBig
+                  size={22}
+                />
               </div>
             </div>
           </article>
@@ -313,7 +343,9 @@ export default function CategoriesPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
-                  {statistics.inactive}
+                  {
+                    pageData.inactiveCount
+                  }
                 </p>
               </div>
 
@@ -332,7 +364,7 @@ export default function CategoriesPage() {
 
                 <p className="mt-2 text-3xl font-bold text-slate-950">
                   {
-                    statistics.categoriesWithAssets
+                    pageData.categoriesWithAssetsCount
                   }
                 </p>
               </div>
@@ -390,12 +422,13 @@ export default function CategoriesPage() {
 
             <select
               value={selectedStatus}
-              onChange={(event) =>
+              onChange={(event) => {
                 setSelectedStatus(
                   event.target
                     .value as CategoryStatusFilter
-                )
-              }
+                );
+                setPageNumber(1);
+              }}
               className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
               <option value="all">
@@ -445,15 +478,17 @@ export default function CategoriesPage() {
               <p className="text-sm text-slate-500">
                 Đang hiển thị{" "}
                 <strong className="text-slate-900">
-                  {
-                    filteredCategories.length
-                  }
+                  {firstDisplayedItem}
+                </strong>
+                {" – "}
+                <strong className="text-slate-900">
+                  {lastDisplayedItem}
                 </strong>{" "}
                 trên{" "}
                 <strong className="text-slate-900">
-                  {categories.length}
+                  {pageData.totalItems}
                 </strong>{" "}
-                danh mục
+                kết quả
               </p>
 
               {(keyword ||
@@ -461,12 +496,7 @@ export default function CategoriesPage() {
                   "all") && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setKeyword("");
-                    setSelectedStatus(
-                      "all"
-                    );
-                  }}
+                  onClick={clearFilters}
                   className="text-sm font-semibold text-blue-600 hover:text-blue-700"
                 >
                   Xóa bộ lọc
@@ -505,7 +535,7 @@ export default function CategoriesPage() {
                 </thead>
 
                 <tbody>
-                  {filteredCategories.map(
+                  {pageData.items.map(
                     (category) => (
                       <tr
                         key={category.id}
@@ -617,7 +647,7 @@ export default function CategoriesPage() {
                 </tbody>
               </table>
 
-              {filteredCategories.length ===
+              {pageData.items.length ===
                 0 && (
                 <div className="p-12 text-center">
                   <FolderTree
@@ -635,6 +665,66 @@ export default function CategoriesPage() {
                 </div>
               )}
             </div>
+
+            {pageData.totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4">
+                <p className="text-sm text-slate-500">
+                  Trang{" "}
+                  <strong className="text-slate-900">
+                    {pageData.pageNumber}
+                  </strong>{" "}
+                  /{" "}
+                  <strong className="text-slate-900">
+                    {pageData.totalPages}
+                  </strong>
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      !pageData.hasPreviousPage ||
+                      loading
+                    }
+                    onClick={() =>
+                      setPageNumber(
+                        (current) =>
+                          Math.max(
+                            1,
+                            current - 1
+                          )
+                      )
+                    }
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ChevronLeft
+                      size={17}
+                    />
+                    Trước
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={
+                      !pageData.hasNextPage ||
+                      loading
+                    }
+                    onClick={() =>
+                      setPageNumber(
+                        (current) =>
+                          current + 1
+                      )
+                    }
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Sau
+                    <ChevronRight
+                      size={17}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </section>
