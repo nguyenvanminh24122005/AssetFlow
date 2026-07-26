@@ -9,6 +9,13 @@ public interface IAssetCategoryService
         bool? isActive
     );
 
+    Task<PagedAssetCategoryResponseDto> GetPagedAsync(
+        string? keyword,
+        bool? isActive,
+        int pageNumber,
+        int pageSize
+    );
+
     Task<AssetCategoryResponseDto?> GetByIdAsync(int id);
 
     Task<AssetCategoryResponseDto> CreateAsync(

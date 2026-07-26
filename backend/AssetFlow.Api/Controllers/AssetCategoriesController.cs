@@ -23,24 +23,46 @@ public class AssetCategoriesController : ControllerBase
         [FromQuery] bool? isActive
     )
     {
-        var categories = await _categoryService.GetAllAsync(
-            keyword,
-            isActive
-        );
+        var categories =
+            await _categoryService.GetAllAsync(
+                keyword,
+                isActive
+            );
 
         return Ok(categories);
+    }
+
+    [HttpGet("paged")]
+    public async Task<
+        ActionResult<PagedAssetCategoryResponseDto>
+    > GetPaged(
+        [FromQuery]
+        AssetCategoryPaginationQueryDto query
+    )
+    {
+        var result =
+            await _categoryService.GetPagedAsync(
+                query.Keyword,
+                query.IsActive,
+                query.PageNumber,
+                query.PageSize
+            );
+
+        return Ok(result);
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult> GetById(int id)
     {
-        var category = await _categoryService.GetByIdAsync(id);
+        var category =
+            await _categoryService.GetByIdAsync(id);
 
         if (category is null)
         {
             return NotFound(new
             {
-                message = "Không tìm thấy danh mục tài sản."
+                message =
+                    "Không tìm thấy danh mục tài sản."
             });
         }
 
@@ -49,12 +71,16 @@ public class AssetCategoriesController : ControllerBase
 
     [HttpPost]
     public async Task<ActionResult> Create(
-        [FromBody] CreateAssetCategoryDto request
+        [FromBody]
+        CreateAssetCategoryDto request
     )
     {
         try
         {
-            var category = await _categoryService.CreateAsync(request);
+            var category =
+                await _categoryService.CreateAsync(
+                    request
+                );
 
             return CreatedAtAction(
                 nameof(GetById),
@@ -74,21 +100,24 @@ public class AssetCategoriesController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<ActionResult> Update(
         int id,
-        [FromBody] UpdateAssetCategoryDto request
+        [FromBody]
+        UpdateAssetCategoryDto request
     )
     {
         try
         {
-            var category = await _categoryService.UpdateAsync(
-                id,
-                request
-            );
+            var category =
+                await _categoryService.UpdateAsync(
+                    id,
+                    request
+                );
 
             if (category is null)
             {
                 return NotFound(new
                 {
-                    message = "Không tìm thấy danh mục tài sản."
+                    message =
+                        "Không tìm thấy danh mục tài sản."
                 });
             }
 
@@ -106,19 +135,22 @@ public class AssetCategoriesController : ControllerBase
     [HttpDelete("{id:int}")]
     public async Task<ActionResult> Deactivate(int id)
     {
-        var success = await _categoryService.DeactivateAsync(id);
+        var success =
+            await _categoryService.DeactivateAsync(id);
 
         if (!success)
         {
             return NotFound(new
             {
-                message = "Không tìm thấy danh mục tài sản."
+                message =
+                    "Không tìm thấy danh mục tài sản."
             });
         }
 
         return Ok(new
         {
-            message = "Đã ngừng hoạt động danh mục tài sản."
+            message =
+                "Đã ngừng hoạt động danh mục tài sản."
         });
     }
 }
