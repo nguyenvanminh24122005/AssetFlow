@@ -1,51 +1,32 @@
-// Ghi chú: using nhập namespace AssetFlow.Api.Entities để dùng các kiểu dữ liệu bên trong.
 using AssetFlow.Api.Entities;
-// Ghi chú: using nhập namespace Microsoft.EntityFrameworkCore để dùng các kiểu dữ liệu bên trong.
 using Microsoft.EntityFrameworkCore;
 
-// Ghi chú: namespace nhóm file này vào khu vực AssetFlow.Api.Data.
 namespace AssetFlow.Api.Data;
 
-// Ghi chú: DbContext là cầu nối giữa Entity Framework Core và SQL Server.
-// Ghi chú: Dấu : cho biết lớp kế thừa lớp cha hoặc thực hiện Interface.
 public class AssetFlowDbContext : DbContext
 {
-    // Ghi chú: Constructor nhận cấu hình kết nối do Program.cs truyền vào.
-    // Ghi chú: public nghĩa là thành phần bên ngoài lớp có thể gọi hàm này.
     public AssetFlowDbContext(
         DbContextOptions<AssetFlowDbContext> options)
         : base(options)
     {
     }
 
-    // Ghi chú: Thuộc tính AssetCategories lưu một phần dữ liệu của đối tượng.
-    // Ghi chú: => là thuộc tính tính toán, giá trị được tính mỗi lần đọc.
     public DbSet<AssetCategory> AssetCategories => Set<AssetCategory>();
 
-    // Ghi chú: Thuộc tính Assets lưu một phần dữ liệu của đối tượng.
-    // Ghi chú: => là thuộc tính tính toán, giá trị được tính mỗi lần đọc.
     public DbSet<Asset> Assets => Set<Asset>();
-    // Ghi chú: Thuộc tính Employees lưu một phần dữ liệu của đối tượng.
-    // Ghi chú: => là thuộc tính tính toán, giá trị được tính mỗi lần đọc.
     public DbSet<Employee> Employees =>
     Set<Employee>();
-    // Ghi chú: Thuộc tính AssetHandovers lưu một phần dữ liệu của đối tượng.
-    // Ghi chú: => là thuộc tính tính toán, giá trị được tính mỗi lần đọc.
     public DbSet<AssetHandover> AssetHandovers =>
     Set<AssetHandover>();
 
-    // Ghi chú: Thuộc tính AssetHandoverItems lưu một phần dữ liệu của đối tượng.
-    // Ghi chú: => là thuộc tính tính toán, giá trị được tính mỗi lần đọc.
     public DbSet<AssetHandoverItem> AssetHandoverItems =>
     Set<AssetHandoverItem>();
 
-    // Ghi chú: Cấu hình index, khóa ngoại và quan hệ giữa các bảng.
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.Entity<AssetCategory>()
-            // Ghi chú: => tạo biểu thức lambda; tên bên trái đại diện cho từng phần tử đang xét.
             .HasIndex(category => category.Code)
             .IsUnique();
 

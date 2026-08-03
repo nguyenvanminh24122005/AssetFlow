@@ -1,11 +1,7 @@
-// Ghi chú: using nhập namespace AssetFlow.Api.DTOs.Categories để dùng các kiểu dữ liệu bên trong.
 using AssetFlow.Api.DTOs.Categories;
 
-// Ghi chú: namespace nhóm file này vào khu vực AssetFlow.Api.Services.Interfaces.
 namespace AssetFlow.Api.Services.Interfaces;
 
-// Ghi chú: Interface quy định các hàm Service danh mục phải có.
-// Ghi chú: Interface chỉ khai báo hàm, không viết phần xử lý bên trong.
 public interface IAssetCategoryService
 {
     Task<IReadOnlyList<AssetCategoryResponseDto>> GetAllAsync(
