@@ -6,26 +6,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AssetFlow.Api.Services.Implementations;
 
+// Xử lý nghiệp vụ danh mục và dùng DbContext làm việc với database.
 public class AssetCategoryService : IAssetCategoryService
 {
+    // Dùng để đọc và lưu dữ liệu trong SQL Server.
     private readonly AssetFlowDbContext _dbContext;
 
+    // Nhận DbContext từ Dependency Injection.
     public AssetCategoryService(AssetFlowDbContext dbContext)
     {
         _dbContext = dbContext;
     }
 
+    // Lấy, tìm kiếm và lọc danh sách danh mục.
     public async Task<IReadOnlyList<AssetCategoryResponseDto>> GetAllAsync(
         string? keyword,
         bool? isActive
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.AssetCategories
             .AsNoTracking()
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(category =>
@@ -60,6 +67,7 @@ public class AssetCategoryService : IAssetCategoryService
             .ToListAsync();
     }
 
+    // Lấy danh mục theo trang và tính số liệu thống kê.
     public async Task<PagedAssetCategoryResponseDto> GetPagedAsync(
         string? keyword,
         bool? isActive,
@@ -67,12 +75,15 @@ public class AssetCategoryService : IAssetCategoryService
         int pageSize
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.AssetCategories
             .AsNoTracking()
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(category =>
@@ -92,8 +103,10 @@ public class AssetCategoryService : IAssetCategoryService
             );
         }
 
+        // Đếm kết quả sau khi tìm kiếm và lọc.
         var totalItems = await query.CountAsync();
 
+        // Tính tổng trang và làm tròn lên.
         var totalPages = totalItems == 0
             ? 0
             : (int)Math.Ceiling(
@@ -110,7 +123,9 @@ public class AssetCategoryService : IAssetCategoryService
 
         var items = await query
             .OrderByDescending(category => category.CreatedAt)
+            // Bỏ dữ liệu của các trang trước.
             .Skip((pageNumber - 1) * pageSize)
+            // Lấy đúng số bản ghi của trang hiện tại.
             .Take(pageSize)
             .Select(category => new AssetCategoryResponseDto
             {
@@ -159,6 +174,7 @@ public class AssetCategoryService : IAssetCategoryService
         };
     }
 
+    // Tìm một danh mục theo ID; không có thì trả null.
     public async Task<AssetCategoryResponseDto?> GetByIdAsync(int id)
     {
         return await _dbContext.AssetCategories
@@ -177,14 +193,17 @@ public class AssetCategoryService : IAssetCategoryService
             .FirstOrDefaultAsync();
     }
 
+    // Chuẩn hóa mã, kiểm tra trùng và thêm danh mục mới.
     public async Task<AssetCategoryResponseDto> CreateAsync(
         CreateAssetCategoryDto request
     )
     {
+        // Chuẩn hóa mã để tránh khác nhau do khoảng trắng hoặc chữ thường.
         var normalizedCode = request.Code
             .Trim()
             .ToUpperInvariant();
 
+        // Kiểm tra mã đã được dùng trong database chưa.
         var codeExists = await _dbContext.AssetCategories
             .AnyAsync(category =>
                 category.Code == normalizedCode
@@ -209,12 +228,15 @@ public class AssetCategoryService : IAssetCategoryService
             CreatedAt = DateTime.UtcNow
         };
 
+        // Đánh dấu Entity mới cần được INSERT.
         _dbContext.AssetCategories.Add(category);
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(category);
     }
 
+    // Tìm danh mục, kiểm tra trùng mã rồi cập nhật.
     public async Task<AssetCategoryResponseDto?> UpdateAsync(
         int id,
         UpdateAssetCategoryDto request
@@ -255,11 +277,13 @@ public class AssetCategoryService : IAssetCategoryService
                 : request.Description.Trim();
         category.IsActive = request.IsActive;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(category);
     }
 
+    // Ngừng hoạt động danh mục bằng cách đổi IsActive thành false.
     public async Task<bool> DeactivateAsync(int id)
     {
         var category = await _dbContext.AssetCategories
@@ -272,13 +296,16 @@ public class AssetCategoryService : IAssetCategoryService
             return false;
         }
 
+        // Xóa mềm: chỉ đổi trạng thái, vẫn giữ lịch sử dữ liệu.
         category.IsActive = false;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return true;
     }
 
+    // Chuyển Entity thành DTO chỉ chứa dữ liệu cần trả.
     private static AssetCategoryResponseDto MapToResponse(
         AssetCategory category
     )

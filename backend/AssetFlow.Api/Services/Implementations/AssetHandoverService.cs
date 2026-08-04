@@ -7,21 +7,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AssetFlow.Api.Services.Implementations;
 
+// Xử lý toàn bộ nghiệp vụ tạo, xác nhận, trả và hủy phiếu bàn giao.
 public class AssetHandoverService : IAssetHandoverService
 {
+    // Dùng để đọc và lưu dữ liệu trong SQL Server.
     private readonly AssetFlowDbContext _dbContext;
 
+    // Nhận DbContext từ Dependency Injection.
     public AssetHandoverService(AssetFlowDbContext dbContext)
     {
         _dbContext = dbContext;
     }
 
+    // Lấy phiếu kèm nhân viên và các tài sản trong phiếu.
     public async Task<IReadOnlyList<AssetHandoverResponseDto>> GetAllAsync(
         string? keyword,
         int? employeeId,
         HandoverStatus? status
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.AssetHandovers
             .AsNoTracking()
             .Include(handover => handover.Employee)
@@ -29,8 +34,10 @@ public class AssetHandoverService : IAssetHandoverService
                 .ThenInclude(item => item.Asset)
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(handover =>
@@ -64,6 +71,7 @@ public class AssetHandoverService : IAssetHandoverService
     }
 
 
+    // Lấy phiếu theo trang và tính thống kê trạng thái.
     public async Task<PagedAssetHandoverResponseDto> GetPagedAsync(
         string? keyword,
         int? employeeId,
@@ -72,6 +80,7 @@ public class AssetHandoverService : IAssetHandoverService
         int pageSize
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.AssetHandovers
             .AsNoTracking()
             .Include(handover => handover.Employee)
@@ -79,8 +88,10 @@ public class AssetHandoverService : IAssetHandoverService
                 .ThenInclude(item => item.Asset)
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(handover =>
@@ -110,8 +121,10 @@ public class AssetHandoverService : IAssetHandoverService
             );
         }
 
+        // Đếm kết quả sau khi tìm kiếm và lọc.
         var totalItems = await query.CountAsync();
 
+        // Tính tổng trang và làm tròn lên.
         var totalPages = totalItems == 0
             ? 0
             : (int)Math.Ceiling(
@@ -131,7 +144,9 @@ public class AssetHandoverService : IAssetHandoverService
             .OrderByDescending(handover =>
                 handover.CreatedAt
             )
+            // Bỏ dữ liệu của các trang trước.
             .Skip((pageNumber - 1) * pageSize)
+            // Lấy đúng số bản ghi của trang hiện tại.
             .Take(pageSize)
             .ToListAsync();
 
@@ -182,6 +197,7 @@ public class AssetHandoverService : IAssetHandoverService
         };
     }
 
+    // Tìm chi tiết một phiếu theo ID.
     public async Task<AssetHandoverResponseDto?> GetByIdAsync(int id)
     {
         var handover = await GetHandoverEntityAsync(id);
@@ -191,10 +207,12 @@ public class AssetHandoverService : IAssetHandoverService
             : MapToResponse(handover);
     }
 
+    // Kiểm tra nhân viên, tài sản rồi tạo phiếu Draft.
     public async Task<AssetHandoverResponseDto> CreateAsync(
         CreateAssetHandoverDto request
     )
     {
+        // Phiếu phải có ít nhất một tài sản.
         if (request.Items.Count == 0)
         {
             throw new InvalidOperationException(
@@ -218,6 +236,7 @@ public class AssetHandoverService : IAssetHandoverService
             );
         }
 
+        // Kiểm tra nhân viên nhận tài sản.
         var employee = await _dbContext.Employees
             .FirstOrDefaultAsync(item =>
                 item.Id == request.EmployeeId
@@ -237,10 +256,12 @@ public class AssetHandoverService : IAssetHandoverService
             );
         }
 
+        // Lấy toàn bộ ID tài sản Frontend đã chọn.
         var assetIds = request.Items
             .Select(item => item.AssetId)
             .ToList();
 
+        // Không cho chọn cùng một tài sản nhiều lần.
         if (assetIds.Count != assetIds.Distinct().Count())
         {
             throw new InvalidOperationException(
@@ -248,6 +269,7 @@ public class AssetHandoverService : IAssetHandoverService
             );
         }
 
+        // Lấy các tài sản được chọn từ database.
         var assets = await _dbContext.Assets
             .Where(asset => assetIds.Contains(asset.Id))
             .ToListAsync();
@@ -259,6 +281,7 @@ public class AssetHandoverService : IAssetHandoverService
             );
         }
 
+        // Tìm tài sản không còn ở trạng thái Available.
         var unavailableAssets = assets
             .Where(asset => asset.Status != AssetStatus.Available)
             .Select(asset => asset.AssetCode)
@@ -275,6 +298,7 @@ public class AssetHandoverService : IAssetHandoverService
         var itemRequests = request.Items
             .ToDictionary(item => item.AssetId);
 
+        // Tạo Entity phiếu ở trạng thái Draft.
         var handover = new AssetHandover
         {
             HandoverCode = normalizedCode,
@@ -286,6 +310,7 @@ public class AssetHandoverService : IAssetHandoverService
             CreatedAt = DateTime.UtcNow
         };
 
+        // Tạo một dòng chi tiết cho từng tài sản.
         foreach (var asset in assets)
         {
             var itemRequest = itemRequests[asset.Id];
@@ -307,12 +332,15 @@ public class AssetHandoverService : IAssetHandoverService
             asset.UpdatedAt = DateTime.UtcNow;
         }
 
+        // Thêm phiếu; các Items sẽ được lưu cùng phiếu.
         _dbContext.AssetHandovers.Add(handover);
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(handover);
     }
 
+    // Xác nhận phiếu Draft và chuyển tài sản sang InUse.
     public async Task<AssetHandoverResponseDto?> ConfirmAsync(int id)
     {
         var handover = await GetHandoverEntityAsync(id);
@@ -349,14 +377,17 @@ public class AssetHandoverService : IAssetHandoverService
             item.Asset.UpdatedAt = DateTime.UtcNow;
         }
 
+        // Đánh dấu phiếu đã xác nhận bàn giao.
         handover.Status = HandoverStatus.Completed;
         handover.UpdatedAt = DateTime.UtcNow;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(handover);
     }
 
+    // Trả từng tài sản và cập nhật trạng thái phiếu.
     public async Task<AssetHandoverResponseDto?> ReturnAssetAsync(
         int handoverId,
         int itemId,
@@ -397,6 +428,7 @@ public class AssetHandoverService : IAssetHandoverService
             );
         }
 
+        // Ghi thời điểm và tình trạng trả tài sản.
         item.ReturnedAt = DateTime.UtcNow;
         item.ConditionAtReturn = request.ConditionAtReturn;
         item.ReturnNote =
@@ -420,11 +452,13 @@ public class AssetHandoverService : IAssetHandoverService
 
         handover.UpdatedAt = DateTime.UtcNow;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(handover);
     }
 
+    // Hủy phiếu Draft và trả tài sản về Available.
     public async Task<AssetHandoverResponseDto?> CancelAsync(int id)
     {
         var handover = await GetHandoverEntityAsync(id);
@@ -450,14 +484,17 @@ public class AssetHandoverService : IAssetHandoverService
             }
         }
 
+        // Đánh dấu phiếu đã hủy.
         handover.Status = HandoverStatus.Cancelled;
         handover.UpdatedAt = DateTime.UtcNow;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(handover);
     }
 
+    // Lấy phiếu đầy đủ gồm nhân viên, chi tiết và tài sản.
     private async Task<AssetHandover?> GetHandoverEntityAsync(
         int id
     )
@@ -471,6 +508,7 @@ public class AssetHandoverService : IAssetHandoverService
             );
     }
 
+    // Làm sạch ghi chú; rỗng thì trả null.
     private static string? NormalizeOptionalValue(string? value)
     {
         return string.IsNullOrWhiteSpace(value)
@@ -478,6 +516,7 @@ public class AssetHandoverService : IAssetHandoverService
             : value.Trim();
     }
 
+    // Chuyển Entity phiếu và các dòng chi tiết thành DTO.
     private static AssetHandoverResponseDto MapToResponse(
         AssetHandover handover
     )

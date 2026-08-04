@@ -5,14 +5,18 @@ using AssetFlow.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using AssetFlow.Api.Middleware;
+// Tạo đối tượng cấu hình và đăng ký dịch vụ cho ứng dụng.
 var builder = WebApplication.CreateBuilder(args);
 
+// Đăng ký Controller để Backend nhận các HTTP request.
 builder.Services
     .AddControllers()
     .ConfigureApiBehaviorOptions(options =>
     {
+        // Tự tạo phản hồi 400 khi Request DTO không hợp lệ.
         options.InvalidModelStateResponseFactory = context =>
         {
+            // Gom lỗi Validation theo từng trường dữ liệu.
             var errors = context.ModelState
                 .Where(entry =>
                     entry.Value?.Errors.Count > 0
@@ -65,8 +69,10 @@ builder.Services.AddProblemDetails();
 // Đăng ký trình xử lý các exception ngoài dự kiến.
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
+// Tên chính sách cho phép Frontend gọi Backend.
 const string FrontendCorsPolicy = "FrontendCors";
 
+// Chỉ cho Frontend localhost:3000 gọi API khi phát triển.
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
@@ -78,7 +84,9 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Tạo tài liệu OpenAPI để Swagger hiển thị các endpoint.
 builder.Services.AddOpenApi();
+// Đọc chuỗi kết nối SQL Server từ appsettings.
 var connectionString =
     builder.Configuration.GetConnectionString(
         "DefaultConnection"
@@ -87,11 +95,13 @@ var connectionString =
         "Không tìm thấy connection string DefaultConnection."
     );
 
+// Đăng ký DbContext và dùng SQL Server.
 builder.Services.AddDbContext<AssetFlowDbContext>(
     options =>
         options.UseSqlServer(connectionString)
 );
 
+// Khi Controller cần Interface, hệ thống cung cấp Service tương ứng.
 builder.Services.AddScoped<
     IAssetCategoryService,
     AssetCategoryService
@@ -112,6 +122,7 @@ builder.Services.AddScoped<
     AssetHandoverService
 >();
 
+// Tạo ứng dụng sau khi đăng ký xong các dịch vụ.
 var app = builder.Build();
 
 // Đặt sớm trong pipeline để bắt các lỗi phát sinh
@@ -122,6 +133,7 @@ app.UseMiddleware<RequestLoggingMiddleware>();
 // Bắt và chuẩn hóa các exception ngoài dự kiến.
 app.UseExceptionHandler();
 
+// Chỉ mở OpenAPI và Swagger trong môi trường Development.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -135,10 +147,13 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+// Áp dụng chính sách CORS đã khai báo.
 app.UseCors(FrontendCorsPolicy);
 
+// Tự chuyển HTTP sang HTTPS khi có cổng HTTPS.
 app.UseHttpsRedirection();
 
+// Kích hoạt các route được khai báo trong Controller.
 app.MapControllers();
 
 app.Logger.LogInformation(
@@ -146,4 +161,5 @@ app.Logger.LogInformation(
     app.Environment.EnvironmentName
 );
 
+// Khởi chạy Backend và chờ request.
 app.Run();

@@ -2,10 +2,13 @@ using System.ComponentModel.DataAnnotations;
 
 namespace AssetFlow.Api.DTOs.Categories;
 
+// Nhận điều kiện tìm kiếm, lọc và phân trang danh mục.
 public sealed class AssetCategoryPaginationQueryDto
 {
+    // Từ khóa dùng để tìm kiếm.
     public string? Keyword { get; set; }
 
+    // Cho biết bản ghi còn hoạt động hay không.
     public bool? IsActive { get; set; }
 
     [Range(
@@ -13,6 +16,7 @@ public sealed class AssetCategoryPaginationQueryDto
         int.MaxValue,
         ErrorMessage = "Số trang phải lớn hơn hoặc bằng 1."
     )]
+    // Trang đang xem, mặc định là trang 1.
     public int PageNumber { get; set; } = 1;
 
     [Range(
@@ -20,5 +24,6 @@ public sealed class AssetCategoryPaginationQueryDto
         100,
         ErrorMessage = "Kích thước trang phải từ 1 đến 100."
     )]
+    // Số bản ghi trong một trang.
     public int PageSize { get; set; } = 10;
 }

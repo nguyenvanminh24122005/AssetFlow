@@ -23,21 +23,21 @@ public class EmployeesController : ControllerBase
         [FromQuery] string? department,
         [FromQuery] bool? isActive
     )
-    {
+    {// thực hiện 
         var employees = await _employeeService.GetAllAsync(
             keyword,
             department,
             isActive
         );
 
-        return Ok(employees);
+        return Ok(employees);// 200 +
     }
 
     [HttpGet("paged")]
     public async Task<ActionResult<PagedEmployeeResponseDto>> GetPaged(
-        [FromQuery] EmployeePaginationQueryDto query
+        [FromQuery] EmployeePaginationQueryDto query// n
     )
-    {
+    {// thực hien
         var result = await _employeeService.GetPagedAsync(
             query.Keyword,
             query.Department,
@@ -46,44 +46,44 @@ public class EmployeesController : ControllerBase
             query.PageSize
         );
 
-        return Ok(result);
+        return Ok(result);// 200 +
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult> GetById(int id)
     {
-        var employee = await _employeeService.GetByIdAsync(id);
+        var employee = await _employeeService.GetByIdAsync(id);// TK theo ID
 
         if (employee is null)
         {
             return NotFound(new
             {
-                message = "Không tìm thấy nhân viên."
+                message = "Không tìm thấy nhân viên."// 404
             });
         }
 
-        return Ok(employee);
+        return Ok(employee);//200 +
     }
 
     [HttpPost]
     public async Task<ActionResult> Create(
-        [FromBody] CreateEmployeeDto request
+        [FromBody] CreateEmployeeDto request// n
     )
     {
         try
         {
-            var employee =
+            var employee = //ktr
                 await _employeeService.CreateAsync(request);
 
             return CreatedAtAction(
                 nameof(GetById),
                 new { id = employee.Id },
                 employee
-            );
+            );// 200+
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new// 409 
             {
                 message = exception.Message
             });
@@ -93,27 +93,27 @@ public class EmployeesController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<ActionResult> Update(
         int id,
-        [FromBody] UpdateEmployeeDto request
+        [FromBody] UpdateEmployeeDto request//n
     )
     {
         try
         {
-            var employee =
+            var employee =// ktr
                 await _employeeService.UpdateAsync(id, request);
 
             if (employee is null)
             {
                 return NotFound(new
                 {
-                    message = "Không tìm thấy nhân viên."
+                    message = "Không tìm thấy nhân viên."// 404
                 });
             }
 
-            return Ok(employee);
+            return Ok(employee);//200+
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new//409
             {
                 message = exception.Message
             });
@@ -123,7 +123,7 @@ public class EmployeesController : ControllerBase
     [HttpDelete("{id:int}")]
     public async Task<ActionResult> Deactivate(int id)
     {
-        var success =
+        var success =//ktr T|F
             await _employeeService.DeactivateAsync(id);
 
         if (!success)

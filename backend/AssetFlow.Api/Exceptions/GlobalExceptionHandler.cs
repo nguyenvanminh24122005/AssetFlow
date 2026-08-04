@@ -5,10 +5,13 @@ using Microsoft.Extensions.Logging;
 
 namespace AssetFlow.Api.Exceptions;
 
+// Bắt các lỗi ngoài dự kiến chưa được xử lý ở nơi khác.
 public sealed class GlobalExceptionHandler
     : IExceptionHandler
 {
+    // Ghi chi tiết lỗi để kiểm tra trong log.
     private readonly ILogger<GlobalExceptionHandler> _logger;
+    // Tạo phản hồi lỗi theo định dạng Problem Details.
     private readonly IProblemDetailsService _problemDetailsService;
 
     public GlobalExceptionHandler(
@@ -20,14 +23,17 @@ public sealed class GlobalExceptionHandler
         _problemDetailsService = problemDetailsService;
     }
 
+    // Xử lý exception và trả phản hồi 500 cho Frontend.
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken
     )
     {
+        // Mã dùng để đối chiếu lỗi trên Frontend với log Backend.
         var traceId = httpContext.TraceIdentifier;
 
+        // Ghi đầy đủ exception, request và TraceId.
         _logger.LogError(
             exception,
             "Unhandled exception while processing {Method} {Path}. TraceId: {TraceId}",
@@ -39,9 +45,11 @@ public sealed class GlobalExceptionHandler
         const string userMessage =
             "Đã xảy ra lỗi ngoài dự kiến. Vui lòng thử lại sau.";
 
+        // Đặt mã HTTP 500 vì đây là lỗi hệ thống.
         httpContext.Response.StatusCode =
             StatusCodes.Status500InternalServerError;
 
+        // Tạo nội dung lỗi thân thiện, không lộ chi tiết kỹ thuật.
         var problemDetails = new ProblemDetails
         {
             Status = StatusCodes.Status500InternalServerError,
@@ -58,6 +66,7 @@ public sealed class GlobalExceptionHandler
         // với log trong Terminal hoặc hệ thống logging.
         problemDetails.Extensions["traceId"] = traceId;
 
+        // Ghi Problem Details thành JSON trả về Frontend.
         await _problemDetailsService.WriteAsync(
             new ProblemDetailsContext
             {
@@ -67,6 +76,7 @@ public sealed class GlobalExceptionHandler
             }
         );
 
+        // true nghĩa là exception đã được xử lý.
         return true;
     }
 }

@@ -19,7 +19,7 @@ public class AssetCategoriesController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult> GetAll(
-        [FromQuery] string? keyword,
+        [FromQuery] string? keyword,//N
         [FromQuery] bool? isActive
     )
     {
@@ -29,7 +29,7 @@ public class AssetCategoriesController : ControllerBase
                 isActive
             );
 
-        return Ok(categories);
+        return Ok(categories);// 200 ok
     }
 
     [HttpGet("paged")]
@@ -37,23 +37,23 @@ public class AssetCategoriesController : ControllerBase
         ActionResult<PagedAssetCategoryResponseDto>
     > GetPaged(
         [FromQuery]
-        AssetCategoryPaginationQueryDto query
-    )
+        AssetCategoryPaginationQueryDto query// dữ liệu nhận 
+    )// controller sẽ lấy từng giá trị trong DTo chuyển cho service 
     {
         var result =
-            await _categoryService.GetPagedAsync(
+            await _categoryService.GetPagedAsync(  //lc, tính tst..
                 query.Keyword,
                 query.IsActive,
                 query.PageNumber,
                 query.PageSize
             );
 
-        return Ok(result);
+        return Ok(result);//trht, tst...
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult> GetById(int id)
-    {
+    {// Contr YC SV t ID T:U
         var category =
             await _categoryService.GetByIdAsync(id);
 
@@ -62,17 +62,17 @@ public class AssetCategoriesController : ControllerBase
             return NotFound(new
             {
                 message =
-                    "Không tìm thấy danh mục tài sản."
+                    "Không tìm thấy danh mục tài sản."//404 
             });
         }
 
-        return Ok(category);
+        return Ok(category);// 200 ok + tt
     }
 
     [HttpPost]
     public async Task<ActionResult> Create(
-        [FromBody]
-        CreateAssetCategoryDto request
+        [FromBody]// DL là RQ
+        CreateAssetCategoryDto request// nhận từ 
     )
     {
         try
@@ -86,9 +86,9 @@ public class AssetCategoriesController : ControllerBase
                 nameof(GetById),
                 new { id = category.Id },
                 category
-            );
+            );// 201 +...
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException exception)//409 tr
         {
             return Conflict(new
             {
@@ -104,50 +104,51 @@ public class AssetCategoriesController : ControllerBase
         UpdateAssetCategoryDto request
     )
     {
-        try
+        try// SV XL
         {
             var category =
                 await _categoryService.UpdateAsync(
-                    id,
+                    id,//*
                     request
-                );
+                );// CN L,DTB
 
             if (category is null)
             {
                 return NotFound(new
                 {
                     message =
-                        "Không tìm thấy danh mục tài sản."
+                        "Không tìm thấy danh mục tài sản."//404 
                 });
             }
 
-            return Ok(category);
+            return Ok(category);//200 + ..
         }
         catch (InvalidOperationException exception)
         {
             return Conflict(new
             {
-                message = exception.Message
+                message = exception.Message//409 tr
             });
         }
     }
 
     [HttpDelete("{id:int}")]
     public async Task<ActionResult> Deactivate(int id)
-    {
+    {//tr tc
+     //f  ktt
         var success =
             await _categoryService.DeactivateAsync(id);
 
-        if (!success)
+        if (!success)//*!
         {
             return NotFound(new
             {
                 message =
-                    "Không tìm thấy danh mục tài sản."
+                    "Không tìm thấy danh mục tài sản."//404
             });
         }
 
-        return Ok(new
+        return Ok(new//200 +...
         {
             message =
                 "Đã ngừng hoạt động danh mục tài sản."

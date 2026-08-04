@@ -24,23 +24,23 @@ public class AssetsController : ControllerBase
         [FromQuery] int? categoryId,
         [FromQuery] AssetStatus? status
     )
-    {
+    {// ktr
         var assets = await _assetService.GetAllAsync(
             keyword,
             categoryId,
             status
         );
 
-        return Ok(assets);
+        return Ok(assets);//200+..
     }
 
     // Endpoint mới dành cho trang Quản lý tài sản có phân trang.
     [HttpGet("paged")]
     public async Task<ActionResult<PagedAssetResponseDto>> GetPaged(
-        [FromQuery] AssetPaginationQueryDto query
+        [FromQuery] AssetPaginationQueryDto query// nhạn
     )
     {
-        var result = await _assetService.GetPagedAsync(
+        var result = await _assetService.GetPagedAsync(// tr
             query.Keyword,
             query.CategoryId,
             query.Status,
@@ -48,43 +48,43 @@ public class AssetsController : ControllerBase
             query.PageSize
         );
 
-        return Ok(result);
+        return Ok(result);//200+ ...
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult> GetById(int id)
     {
-        var asset = await _assetService.GetByIdAsync(id);
+        var asset = await _assetService.GetByIdAsync(id);// TK theo ID
 
         if (asset is null)
         {
             return NotFound(new
             {
-                message = "Không tìm thấy thiết bị."
+                message = "Không tìm thấy thiết bị."// 404
             });
         }
 
-        return Ok(asset);
+        return Ok(asset);//200 +  
     }
 
     [HttpPost]
     public async Task<ActionResult> Create(
-        [FromBody] CreateAssetDto request
+        [FromBody] CreateAssetDto request// n
     )
     {
         try
         {
-            var asset = await _assetService.CreateAsync(request);
+            var asset = await _assetService.CreateAsync(request);//*
 
             return CreatedAtAction(
                 nameof(GetById),
                 new { id = asset.Id },
                 asset
-            );
+            );// 201+..
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new//409
             {
                 message = exception.Message
             });
@@ -94,10 +94,10 @@ public class AssetsController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<ActionResult> Update(
         int id,
-        [FromBody] UpdateAssetDto request
+        [FromBody] UpdateAssetDto request//n
     )
     {
-        try
+        try// thực hiện 
         {
             var asset = await _assetService.UpdateAsync(
                 id,
@@ -108,15 +108,15 @@ public class AssetsController : ControllerBase
             {
                 return NotFound(new
                 {
-                    message = "Không tìm thấy thiết bị."
+                    message = "Không tìm thấy thiết bị."// 404
                 });
             }
 
-            return Ok(asset);
+            return Ok(asset);//200 +  
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new// 409
             {
                 message = exception.Message
             });
@@ -128,17 +128,18 @@ public class AssetsController : ControllerBase
     {
         try
         {
-            var success = await _assetService.LiquidateAsync(id);
+            var success = await _assetService.LiquidateAsync(id);// tr tltc
+                                                                 // f  ktt
 
             if (!success)
             {
                 return NotFound(new
                 {
-                    message = "Không tìm thấy thiết bị."
+                    message = "Không tìm thấy thiết bị."//404
                 });
             }
 
-            return Ok(new
+            return Ok(new//200
             {
                 message =
                     "Thiết bị đã được chuyển sang trạng thái thanh lý."
@@ -146,7 +147,7 @@ public class AssetsController : ControllerBase
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new//409
             {
                 message = exception.Message
             });

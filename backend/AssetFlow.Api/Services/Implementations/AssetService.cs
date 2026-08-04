@@ -7,28 +7,35 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AssetFlow.Api.Services.Implementations;
 
+// Xử lý nghiệp vụ tài sản và truy cập SQL Server qua DbContext.
 public class AssetService : IAssetService
 {
+    // Dùng để đọc và lưu dữ liệu trong SQL Server.
     private readonly AssetFlowDbContext _dbContext;
 
+    // Nhận DbContext từ Dependency Injection.
     public AssetService(AssetFlowDbContext dbContext)
     {
         _dbContext = dbContext;
     }
 
+    // Lấy, tìm kiếm và lọc danh sách tài sản.
     public async Task<IReadOnlyList<AssetResponseDto>> GetAllAsync(
         string? keyword,
         int? categoryId,
         AssetStatus? status
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.Assets
             .AsNoTracking()
             .Include(asset => asset.Category)
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(asset =>
@@ -89,6 +96,7 @@ public class AssetService : IAssetService
             .ToListAsync();
     }
 
+    // Lấy tài sản theo trang và tính thống kê trạng thái.
     public async Task<PagedAssetResponseDto> GetPagedAsync(
         string? keyword,
         int? categoryId,
@@ -97,13 +105,16 @@ public class AssetService : IAssetService
         int pageSize
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.Assets
             .AsNoTracking()
             .Include(asset => asset.Category)
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(asset =>
@@ -140,8 +151,10 @@ public class AssetService : IAssetService
             );
         }
 
+        // Đếm kết quả sau khi tìm kiếm và lọc.
         var totalItems = await query.CountAsync();
 
+        // Tính tổng trang và làm tròn lên.
         var totalPages = totalItems == 0
             ? 0
             : (int)Math.Ceiling(
@@ -159,7 +172,9 @@ public class AssetService : IAssetService
 
         var items = await query
             .OrderByDescending(asset => asset.CreatedAt)
+            // Bỏ dữ liệu của các trang trước.
             .Skip((pageNumber - 1) * pageSize)
+            // Lấy đúng số bản ghi của trang hiện tại.
             .Take(pageSize)
             .Select(asset => new AssetResponseDto
             {
@@ -225,6 +240,7 @@ public class AssetService : IAssetService
         };
     }
 
+    // Tìm tài sản theo ID và lấy kèm danh mục.
     public async Task<AssetResponseDto?> GetByIdAsync(int id)
     {
         return await _dbContext.Assets
@@ -254,15 +270,18 @@ public class AssetService : IAssetService
             .FirstOrDefaultAsync();
     }
 
+    // Kiểm tra dữ liệu rồi tạo tài sản ở trạng thái Available.
     public async Task<AssetResponseDto> CreateAsync(
         CreateAssetDto request
     )
     {
+        // Kiểm tra quan hệ giữa ngày mua và ngày bảo hành.
         ValidateDates(
             request.PurchaseDate,
             request.WarrantyExpirationDate
         );
 
+        // Chuẩn hóa mã tài sản thành chữ hoa.
         var normalizedAssetCode = request.AssetCode
             .Trim()
             .ToUpperInvariant();
@@ -273,6 +292,7 @@ public class AssetService : IAssetService
                 true
             );
 
+        // Kiểm tra danh mục tồn tại và còn hoạt động.
         var category = await _dbContext.AssetCategories
             .FirstOrDefaultAsync(item =>
                 item.Id == request.CategoryId
@@ -292,6 +312,7 @@ public class AssetService : IAssetService
             );
         }
 
+        // Kiểm tra mã tài sản có bị trùng không.
         var assetCodeExists = await _dbContext.Assets
             .AnyAsync(asset =>
                 asset.AssetCode == normalizedAssetCode
@@ -343,12 +364,15 @@ public class AssetService : IAssetService
             CreatedAt = DateTime.UtcNow
         };
 
+        // Đánh dấu tài sản mới cần được INSERT.
         _dbContext.Assets.Add(asset);
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(asset);
     }
 
+    // Tìm, kiểm tra và cập nhật thông tin tài sản.
     public async Task<AssetResponseDto?> UpdateAsync(
         int id,
         UpdateAssetDto request
@@ -450,11 +474,13 @@ public class AssetService : IAssetService
             );
         asset.UpdatedAt = DateTime.UtcNow;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(asset);
     }
 
+    // Kiểm tra trạng thái rồi chuyển tài sản sang Liquidated.
     public async Task<bool> LiquidateAsync(int id)
     {
         var asset = await _dbContext.Assets
@@ -494,14 +520,17 @@ public class AssetService : IAssetService
             );
         }
 
+        // Không xóa bản ghi; chỉ chuyển trạng thái sang thanh lý.
         asset.Status = AssetStatus.Liquidated;
         asset.UpdatedAt = DateTime.UtcNow;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return true;
     }
 
+    // Kiểm tra ngày mua và ngày hết hạn bảo hành.
     private static void ValidateDates(
         DateTime? purchaseDate,
         DateTime? warrantyExpirationDate
@@ -530,6 +559,7 @@ public class AssetService : IAssetService
         }
     }
 
+    // Làm sạch chuỗi không bắt buộc; rỗng thì trả null.
     private static string? NormalizeOptionalValue(
         string? value,
         bool convertToUppercase = false
@@ -547,6 +577,7 @@ public class AssetService : IAssetService
             : normalizedValue;
     }
 
+    // Chuyển Entity tài sản thành Response DTO.
     private static AssetResponseDto MapToResponse(
         Asset asset
     )

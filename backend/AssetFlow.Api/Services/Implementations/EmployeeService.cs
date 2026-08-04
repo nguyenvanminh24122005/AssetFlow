@@ -6,27 +6,34 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AssetFlow.Api.Services.Implementations;
 
+// Xử lý nghiệp vụ nhân viên và truy cập database qua DbContext.
 public class EmployeeService : IEmployeeService
 {
+    // Dùng để đọc và lưu dữ liệu trong SQL Server.
     private readonly AssetFlowDbContext _dbContext;
 
+    // Nhận DbContext từ Dependency Injection.
     public EmployeeService(AssetFlowDbContext dbContext)
     {
         _dbContext = dbContext;
     }
 
+    // Lấy, tìm kiếm và lọc danh sách nhân viên.
     public async Task<IReadOnlyList<EmployeeResponseDto>> GetAllAsync(
         string? keyword,
         string? department,
         bool? isActive
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.Employees
             .AsNoTracking()
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(employee =>
@@ -78,6 +85,7 @@ public class EmployeeService : IEmployeeService
             .ToListAsync();
     }
 
+    // Lấy nhân viên theo trang và tính thống kê.
     public async Task<PagedEmployeeResponseDto> GetPagedAsync(
         string? keyword,
         string? department,
@@ -86,12 +94,15 @@ public class EmployeeService : IEmployeeService
         int pageSize
     )
     {
+        // Tạo truy vấn từ bảng, chưa lấy dữ liệu ngay.
         var query = _dbContext.Employees
             .AsNoTracking()
             .AsQueryable();
 
+        // Có từ khóa thì mới thêm điều kiện tìm kiếm.
         if (!string.IsNullOrWhiteSpace(keyword))
         {
+            // Bỏ khoảng trắng thừa ở đầu và cuối.
             var normalizedKeyword = keyword.Trim();
 
             query = query.Where(employee =>
@@ -133,8 +144,10 @@ public class EmployeeService : IEmployeeService
             );
         }
 
+        // Đếm kết quả sau khi tìm kiếm và lọc.
         var totalItems = await query.CountAsync();
 
+        // Tính tổng trang và làm tròn lên.
         var totalPages = totalItems == 0
             ? 0
             : (int)Math.Ceiling(
@@ -148,7 +161,9 @@ public class EmployeeService : IEmployeeService
 
         var items = await query
             .OrderByDescending(employee => employee.CreatedAt)
+            // Bỏ dữ liệu của các trang trước.
             .Skip((pageNumber - 1) * pageSize)
+            // Lấy đúng số bản ghi của trang hiện tại.
             .Take(pageSize)
             .Select(employee => new EmployeeResponseDto
             {
@@ -199,6 +214,7 @@ public class EmployeeService : IEmployeeService
         };
     }
 
+    // Tìm nhân viên theo ID; không có thì trả null.
     public async Task<EmployeeResponseDto?> GetByIdAsync(int id)
     {
         return await _dbContext.Employees
@@ -220,6 +236,7 @@ public class EmployeeService : IEmployeeService
             .FirstOrDefaultAsync();
     }
 
+    // Chuẩn hóa dữ liệu, kiểm tra trùng rồi thêm nhân viên.
     public async Task<EmployeeResponseDto> CreateAsync(
         CreateEmployeeDto request
     )
@@ -228,6 +245,7 @@ public class EmployeeService : IEmployeeService
             .Trim()
             .ToUpperInvariant();
 
+        // Chuẩn hóa email để kiểm tra trùng chính xác.
         var normalizedEmail = NormalizeEmail(request.Email);
 
         var codeExists = await _dbContext.Employees
@@ -272,12 +290,15 @@ public class EmployeeService : IEmployeeService
             CreatedAt = DateTime.UtcNow
         };
 
+        // Đánh dấu nhân viên mới cần được INSERT.
         _dbContext.Employees.Add(employee);
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(employee);
     }
 
+    // Tìm, kiểm tra mã và email rồi cập nhật nhân viên.
     public async Task<EmployeeResponseDto?> UpdateAsync(
         int id,
         UpdateEmployeeDto request
@@ -338,11 +359,13 @@ public class EmployeeService : IEmployeeService
         employee.IsActive = request.IsActive;
         employee.UpdatedAt = DateTime.UtcNow;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return MapToResponse(employee);
     }
 
+    // Ngừng hoạt động nhân viên, không xóa bản ghi.
     public async Task<bool> DeactivateAsync(int id)
     {
         var employee = await _dbContext.Employees
@@ -353,14 +376,17 @@ public class EmployeeService : IEmployeeService
             return false;
         }
 
+        // Xóa mềm: chỉ ngừng hoạt động nhân viên.
         employee.IsActive = false;
         employee.UpdatedAt = DateTime.UtcNow;
 
+        // Lưu toàn bộ thay đổi xuống SQL Server.
         await _dbContext.SaveChangesAsync();
 
         return true;
     }
 
+    // Làm sạch email và chuyển về chữ thường.
     private static string? NormalizeEmail(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -371,6 +397,7 @@ public class EmployeeService : IEmployeeService
         return email.Trim().ToLowerInvariant();
     }
 
+    // Làm sạch chuỗi không bắt buộc.
     private static string? NormalizeOptionalValue(string? value)
     {
         return string.IsNullOrWhiteSpace(value)
@@ -378,6 +405,7 @@ public class EmployeeService : IEmployeeService
             : value.Trim();
     }
 
+    // Chuyển Entity nhân viên thành Response DTO.
     private static EmployeeResponseDto MapToResponse(
         Employee employee
     )

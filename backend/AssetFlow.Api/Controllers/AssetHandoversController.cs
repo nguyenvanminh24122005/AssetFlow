@@ -31,7 +31,7 @@ public class AssetHandoversController : ControllerBase
             status
         );
 
-        return Ok(handovers);
+        return Ok(handovers);//200 +
     }
 
 
@@ -40,9 +40,9 @@ public class AssetHandoversController : ControllerBase
         ActionResult<PagedAssetHandoverResponseDto>
     > GetPaged(
         [FromQuery]
-        AssetHandoverPaginationQueryDto query
+        AssetHandoverPaginationQueryDto query// DL nhan vao chưa bduoi
     )
-    {
+    {// tinh tt...
         var result =
             await _handoverService.GetPagedAsync(
                 query.Keyword,
@@ -52,7 +52,7 @@ public class AssetHandoversController : ControllerBase
                 query.PageSize
             );
 
-        return Ok(result);
+        return Ok(result);// 200+...
     }
 
     [HttpGet("{id:int}")]
@@ -65,20 +65,20 @@ public class AssetHandoversController : ControllerBase
         {
             return NotFound(new
             {
-                message = "Không tìm thấy phiếu bàn giao."
+                message = "Không tìm thấy phiếu bàn giao."//404
             });
         }
 
-        return Ok(handover);
+        return Ok(handover);//200 + ...
     }
 
     [HttpPost]
     public async Task<ActionResult> Create(
-        [FromBody] CreateAssetHandoverDto request
+        [FromBody] CreateAssetHandoverDto request//nhan
     )
     {
         try
-        {
+        {// kiểm tra all
             var handover =
                 await _handoverService.CreateAsync(request);
 
@@ -86,14 +86,14 @@ public class AssetHandoversController : ControllerBase
                 nameof(GetById),
                 new { id = handover.Id },
                 handover
-            );
+            );//201 + ..
         }
         catch (InvalidOperationException exception)
         {
             return Conflict(new
             {
                 message = exception.Message
-            });
+            });//409 tr
         }
     }
 
@@ -102,22 +102,22 @@ public class AssetHandoversController : ControllerBase
     {
         try
         {
-            var handover =
+            var handover =// kiểm tra
                 await _handoverService.ConfirmAsync(id);
 
             if (handover is null)
             {
                 return NotFound(new
                 {
-                    message = "Không tìm thấy phiếu bàn giao."
+                    message = "Không tìm thấy phiếu bàn giao."// 404
                 });
             }
 
-            return Ok(handover);
+            return Ok(handover);//200
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new// 409 XN/huy
             {
                 message = exception.Message
             });
@@ -133,7 +133,7 @@ public class AssetHandoversController : ControllerBase
     {
         try
         {
-            var handover =
+            var handover =// ktr
                 await _handoverService.ReturnAssetAsync(
                     handoverId,
                     itemId,
@@ -144,15 +144,15 @@ public class AssetHandoversController : ControllerBase
             {
                 return NotFound(new
                 {
-                    message = "Không tìm thấy phiếu bàn giao."
+                    message = "Không tìm thấy phiếu bàn giao."// 404
                 });
             }
 
-            return Ok(handover);
+            return Ok(handover);//200
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new//409
             {
                 message = exception.Message
             });
@@ -164,22 +164,22 @@ public class AssetHandoversController : ControllerBase
     {
         try
         {
-            var handover =
+            var handover =//ktr
                 await _handoverService.CancelAsync(id);
 
             if (handover is null)
             {
                 return NotFound(new
                 {
-                    message = "Không tìm thấy phiếu bàn giao."
+                    message = "Không tìm thấy phiếu bàn giao."//404
                 });
             }
 
-            return Ok(handover);
+            return Ok(handover);//200
         }
         catch (InvalidOperationException exception)
         {
-            return Conflict(new
+            return Conflict(new//409
             {
                 message = exception.Message
             });
